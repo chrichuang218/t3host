@@ -1,0 +1,88 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Verify ${{ github.ref_name }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - name: Verify package contents
+        shell: bash
+        run: |
+          node -e "const p=require('./package.json'); if (Object.keys(p.dependencies||{}).length) { console.error('runtime dependencies are not allowed'); process.exit(1) }"
+          npm pack --dry-run --json > pack.json
+          node -e "
+            const files = require('./pack.json')[0].files.map((f) => f.path);
+            const docs = require('./package.json').files.filter((f) => f.startsWith('docs/'));
+            const need = [...docs, 'bin/cli.mjs', 'dist/cli.mjs', 'dist/renderer-boot.js', 'dist/renderer-app.js',
+              'dist/sync-worker.mjs', 'dist/t3host.ico', 'dist/t3host.icns', 'dist/t3host.png',
+              'dist/THIRD_PARTY_LICENSES.txt', 'NOTICE', 'LICENSE', 'README.md', 'SECURITY.md'];
+            const missing = need.filter((f) => !files.includes(f));
+            if (missing.length) { console.error('missing from package:', missing); process.exit(1); }
+            const stray = files.filter((f) => /^(src|tests|scripts|docs)\//.test(f) && !docs.includes(f));
+            if (stray.length) { console.error('unexpected files in package:', stray); process.exit(1); }
+            console.log(files.length + ' files OK');
+          "
+
+      - name: Pack release
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" != "v$version" ]]; then
+            echo "::error::Expected tag v$version"
+            exit 1
+          fi
+          npm pack --silent
+          mv "t3host-$version.tgz" t3host.tgz
+          sha256sum t3host.tgz > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release
+          path: |
+            t3host.tgz
+            SHA256SUMS
+
+  publish:
+    needs: verify
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum -c SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" t3host.tgz SHA256SUMS --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --title "T3Host $GITHUB_REF_NAME" --generate-notes --notes-file - <<'EOF'
+          使用有仓库读取权限的 GitHub CLI 下载。需要 Node.js 22.13+ 和 T3 Code。
+
+          ```sh
+          gh release download -R github.com/chrichuang218/t3host -p t3host.tgz
+          npm install -g --offline ./t3host.tgz
+          t3host setup
+          ```
+
+          双击「T3Host」打开 T3 Code。后续可在「设置」中检查并安装 GitHub Releases 最新稳定版，或运行 `t3host update`。
+          EOF

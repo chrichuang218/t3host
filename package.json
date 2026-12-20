@@ -1,0 +1,86 @@
+{
+  "name": "t3host",
+  "version": "1.0.0",
+  "description": "Claude Code in a Cage VM for T3 Code on Windows, plus cross-platform skill stats, thread usage and diagnostics.",
+  "type": "module",
+  "license": "MIT",
+  "author": "chrichuang218",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/chrichuang218/t3host.git"
+  },
+  "homepage": "https://github.com/chrichuang218/t3host#readme",
+  "bugs": {
+    "url": "https://github.com/chrichuang218/t3host/issues"
+  },
+  "bin": {
+    "t3host": "bin/cli.mjs"
+  },
+  "files": [
+    "bin",
+    "dist",
+    "NOTICE",
+    "SKILL.md",
+    "README.md",
+    "README.en.md",
+    "CHANGELOG.md",
+    "SECURITY.md",
+    "LICENSE"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "test": "node scripts/build.mjs && vitest run",
+    "test:unit": "vitest run tests/unit",
+    "test:e2e": "node scripts/build.mjs && vitest run tests/e2e",
+    "check": "biome check . && tsc --noEmit -p tsconfig.json && npm test",
+    "playground": "node scripts/build.mjs && node scripts/playground.mjs",
+    "launch": "node bin/cli.mjs launch",
+    "skills": "node bin/cli.mjs skills",
+    "web": "node bin/cli.mjs web",
+    "prepublishOnly": "npm run check"
+  },
+  "devDependencies": {
+    "@base-ui/react": "^1.9.0",
+    "@biomejs/biome": "2.6.10",
+    "@tailwindcss/node": "^4.3.3",
+    "@tailwindcss/oxide": "^4.3.3",
+    "@types/node": "^22.20.7",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "esbuild": "^0.28.2",
+    "happy-dom": "^21.0.4",
+    "lucide-react": "^1.89.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tailwind-merge": "^3.7.3",
+    "tailwindcss": "^4.3.3",
+    "typescript": "^6.0.3",
+    "vitest": "^5.1.2"
+  },
+  "keywords": [
+    "t3host",
+    "t3code",
+    "t3-code",
+    "agent-skills",
+    "skill-usage",
+    "codex",
+    "claude-code",
+    "antigravity",
+    "cdp",
+    "opencode",
+    "skills",
+    "devtools-protocol"
+  ]
+}

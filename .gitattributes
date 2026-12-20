@@ -1,0 +1,5 @@
+# Keep LF everywhere so Biome's formatter check behaves identically on Windows checkouts.
+* text=auto eol=lf
+*.png binary
+*.ico binary
+*.icns binary

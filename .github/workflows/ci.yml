@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: ${{ matrix.os }} · Node ${{ matrix.node }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        node: ["22.13", "24"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      # Unit tests + real-Chrome E2E against the fake T3 shell (GitHub runners ship Chrome;
+      # the E2E suite skips itself when no Chrome/Chromium is found).
+      - run: npm test
+      - name: Packed artifact has no runtime dependencies
+        shell: bash
+        run: |
+          node -e "const p=require('./package.json'); if (Object.keys(p.dependencies||{}).length) { console.error('runtime dependencies are not allowed', p.dependencies); process.exit(1) }"
+          npm pack --dry-run --json > pack.json
+          node -e "const f=require('./pack.json')[0].files.map(x=>x.path); for (const need of ['bin/cli.mjs','dist/cli.mjs','dist/sync-worker.mjs','dist/renderer-boot.js','dist/renderer-app.js','dist/t3host.ico','dist/t3host.icns','dist/t3host.png','dist/THIRD_PARTY_LICENSES.txt','NOTICE']) if(!f.includes(need)){console.error('missing',need);process.exit(1)}; console.log(f.length+' files')"

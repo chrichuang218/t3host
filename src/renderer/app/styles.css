@@ -1,0 +1,289 @@
+/*
+ * T3Host renderer styles (Tailwind v4, compiled at build time, adopted into a Shadow DOM).
+ * Semantic tokens are read from T3 Code's own :root variables (they inherit into the shadow
+ * tree), so the UI follows the user's T3 theme, contrast and accent settings live.
+ * Token names and component recipes follow T3 Code (MIT, (c) T3 Tools Inc.; see NOTICE).
+ */
+@layer theme, base, components, utilities;
+@import "tailwindcss" source(none);
+@source "./";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: inherit;
+  --font-mono: ui-monospace, "SF Mono", "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
+}
+
+@theme inline {
+  --text-2xs: 0.6875rem;
+  --text-2xs--line-height: calc(1 / 0.6875);
+  --text-3xs: 0.625rem;
+  --text-3xs--line-height: calc(0.875 / 0.625);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+
+  --color-background: var(--th-background);
+  --color-foreground: var(--th-foreground);
+  --color-card: var(--th-card);
+  --color-card-foreground: var(--th-card-foreground);
+  --color-popover: var(--th-popover);
+  --color-popover-foreground: var(--th-popover-foreground);
+  --color-primary: var(--th-primary);
+  --color-primary-foreground: var(--th-primary-foreground);
+  --color-secondary: var(--th-secondary);
+  --color-secondary-foreground: var(--th-secondary-foreground);
+  --color-muted: var(--th-muted);
+  --color-muted-foreground: var(--th-muted-foreground);
+  --color-accent: var(--th-accent);
+  --color-accent-foreground: var(--th-accent-foreground);
+  --color-border: var(--th-border);
+  --color-input: var(--th-input);
+  --color-ring: var(--th-ring);
+  --color-destructive: var(--th-destructive);
+  --color-destructive-foreground: var(--th-destructive-foreground);
+  --color-success: var(--th-success);
+  --color-success-foreground: var(--th-success-foreground);
+  --color-warning: var(--th-warning);
+  --color-warning-foreground: var(--th-warning-foreground);
+  --color-info: var(--th-info);
+  --color-info-foreground: var(--th-info-foreground);
+  --color-warning-surface: var(--th-warning-surface);
+  --color-destructive-surface: var(--th-error-surface);
+  --color-success-surface: var(--th-success-surface);
+  --color-icon-muted: var(--th-icon-muted);
+  --color-placeholder: var(--th-placeholder);
+
+  --radius-sm: calc(var(--th-radius) - 4px);
+  --radius-md: calc(var(--th-radius) - 2px);
+  --radius-lg: var(--th-radius);
+  --radius-xl: calc(var(--th-radius) + 4px);
+  --radius-2xl: calc(var(--th-radius) + 8px);
+
+  /* T3 Code's duty-cycled indicators: stepped holds instead of a repaint every vsync. */
+  --animate-status-pulse: t3host-status-pulse 2s infinite;
+  --animate-skeleton: t3host-skeleton 2.4s infinite;
+  @keyframes t3host-status-pulse {
+    0%,
+    40% {
+      opacity: 1;
+      animation-timing-function: steps(6);
+    }
+    50%,
+    90% {
+      opacity: 0.5;
+      animation-timing-function: steps(6);
+    }
+    100% {
+      opacity: 1;
+    }
+  }
+  @keyframes t3host-skeleton {
+    0%,
+    42% {
+      opacity: 1;
+      animation-timing-function: steps(4);
+    }
+    50%,
+    92% {
+      opacity: 0.55;
+      animation-timing-function: steps(4);
+    }
+    100% {
+      opacity: 1;
+    }
+  }
+}
+
+@layer base {
+  /* Tailwind v4 borders default to currentColor; T3 Code applies its border token globally. */
+  [data-t3host-theme],
+  [data-t3host-theme] *,
+  [data-t3host-theme] ::before,
+  [data-t3host-theme] ::after {
+    border-color: var(--th-border);
+    outline-color: color-mix(in srgb, var(--th-ring) 50%, transparent);
+  }
+}
+
+/* Fallbacks keep the UI legible if a future T3 Code renames a token (and for the web dashboard). */
+[data-t3host-theme] {
+  --th-radius: var(--radius, 0.5rem);
+  --th-background: var(--background, #fcfcfc);
+  --th-foreground: var(--contrast-foreground, var(--foreground, #18181b));
+  --th-card: var(--card, #ffffff);
+  --th-card-foreground: var(--contrast-card-foreground, var(--card-foreground, #18181b));
+  --th-popover: var(--popover, #ffffff);
+  --th-popover-foreground: var(--contrast-popover-foreground, var(--popover-foreground, #18181b));
+  --th-primary: var(--primary, oklch(0.488 0.217 264));
+  --th-primary-foreground: var(--primary-foreground, #ffffff);
+  --th-secondary: var(--secondary, #fafafa);
+  --th-secondary-foreground: var(--contrast-secondary-foreground, var(--secondary-foreground, #27272a));
+  --th-muted: var(--muted, #fafafa);
+  --th-muted-foreground: var(--contrast-muted-foreground, var(--muted-foreground, #71717a));
+  --th-accent: var(--contrast-accent, var(--accent, #f4f4f5));
+  --th-accent-foreground: var(--contrast-accent-foreground, var(--accent-foreground, #18181b));
+  --th-border: var(--contrast-border, var(--border, #e4e4e7));
+  --th-input: var(--contrast-input, var(--input, #d4d4d8));
+  --th-ring: var(--contrast-ring, var(--ring, oklch(0.488 0.217 264)));
+  --th-destructive: var(--destructive, #ef4444);
+  --th-destructive-foreground: var(--destructive-foreground, #b91c1c);
+  --th-success: var(--success, #10b981);
+  --th-success-foreground: var(--success-foreground, #047857);
+  --th-warning: var(--warning, #f59e0b);
+  --th-warning-foreground: var(--warning-foreground, #b45309);
+  --th-info: var(--info, #3b82f6);
+  --th-info-foreground: var(--info-foreground, #1d4ed8);
+  --th-warning-surface: var(--warning-surface, color-mix(in srgb, var(--th-warning) 8%, transparent));
+  --th-error-surface: var(--error-surface, color-mix(in srgb, var(--th-destructive) 8%, transparent));
+  --th-success-surface: color-mix(in srgb, var(--th-success) 8%, transparent);
+  --th-icon-muted: var(--contrast-icon-muted, var(--th-muted-foreground));
+  --th-placeholder: var(
+    --contrast-placeholder,
+    color-mix(in srgb, var(--th-muted-foreground) 80%, transparent)
+  );
+  --th-scrollbar-thumb: var(--app-scrollbar-thumb, rgb(217 217 217));
+  --th-scrollbar-thumb-hover: var(--app-scrollbar-thumb-hover, rgb(191 191 191));
+  --th-glass-opacity: var(--glass-opacity, 80%);
+  --th-glass-blur: var(--glass-blur, 12px);
+  --th-glass-saturation: var(--glass-saturation, 1.14);
+
+  color: var(--th-foreground);
+  font-family: inherit;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  -webkit-font-smoothing: antialiased;
+}
+
+[data-t3host-theme].dark {
+  --th-background: var(--background, #000000);
+  --th-foreground: var(--contrast-foreground, var(--foreground, #f5f5f5));
+  --th-card: var(--card, #0f0f0f);
+  --th-card-foreground: var(--contrast-card-foreground, var(--card-foreground, #f5f5f5));
+  --th-popover: var(--popover, #0f0f0f);
+  --th-popover-foreground: var(--contrast-popover-foreground, var(--popover-foreground, #f5f5f5));
+  --th-primary: var(--primary, oklch(0.571 0.21 264));
+  --th-secondary: var(--secondary, rgb(255 255 255 / 3%));
+  --th-secondary-foreground: var(--contrast-secondary-foreground, var(--secondary-foreground, #f5f5f5));
+  --th-muted: var(--muted, rgb(255 255 255 / 3%));
+  --th-muted-foreground: var(--contrast-muted-foreground, var(--muted-foreground, #a3a3a3));
+  --th-accent: var(--contrast-accent, var(--accent, rgb(255 255 255 / 4%)));
+  --th-accent-foreground: var(--contrast-accent-foreground, var(--accent-foreground, #f5f5f5));
+  --th-border: var(--contrast-border, var(--border, rgb(255 255 255 / 8%)));
+  --th-input: var(--contrast-input, var(--input, rgb(255 255 255 / 11%)));
+  --th-destructive-foreground: var(--destructive-foreground, #f87171);
+  --th-success-foreground: var(--success-foreground, #34d399);
+  --th-warning-foreground: var(--warning-foreground, #fbbf24);
+  --th-info-foreground: var(--info-foreground, #60a5fa);
+  --th-warning-surface: var(--warning-surface, color-mix(in srgb, var(--th-warning) 16%, transparent));
+  --th-error-surface: var(--error-surface, color-mix(in srgb, var(--th-destructive) 16%, transparent));
+  --th-success-surface: color-mix(in srgb, var(--th-success) 14%, transparent);
+  --th-scrollbar-thumb: var(--app-scrollbar-thumb, rgb(255 255 255 / 36%));
+  --th-scrollbar-thumb-hover: var(--app-scrollbar-thumb-hover, rgb(255 255 255 / 45%));
+  --th-glass-blur: var(--glass-blur, 16px);
+  --th-glass-saturation: var(--glass-saturation, 1.08);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-t3host-theme] * {
+    animation-duration: 0s;
+    transition-duration: 0s;
+  }
+  [data-t3host-theme] .t3host-presence > span,
+  [data-t3host-theme] .bar-flow::before,
+  [data-t3host-theme] .animate-rise,
+  [data-t3host-theme] .animate-status-pulse {
+    animation: none;
+  }
+}
+
+@utility surface-glass {
+  background: color-mix(in srgb, var(--th-background) var(--th-glass-opacity), transparent);
+  -webkit-backdrop-filter: blur(var(--th-glass-blur)) saturate(var(--th-glass-saturation));
+  backdrop-filter: blur(var(--th-glass-blur)) saturate(var(--th-glass-saturation));
+}
+
+@utility dialog-glass {
+  background: color-mix(in srgb, var(--th-background) var(--th-glass-opacity), transparent);
+  -webkit-backdrop-filter: blur(var(--th-glass-blur)) saturate(var(--th-glass-saturation));
+  backdrop-filter: blur(var(--th-glass-blur)) saturate(var(--th-glass-saturation));
+  border-color: color-mix(in srgb, var(--th-foreground) 10%, transparent);
+  box-shadow: 0 24px 64px -24px rgb(0 0 0 / 65%);
+
+  @variant dark {
+    border-color: rgb(255 255 255 / 8%);
+    box-shadow:
+      inset 0 1px rgb(255 255 255 / 4%),
+      0 24px 72px -20px rgb(0 0 0 / 90%);
+  }
+}
+
+@utility dialog-backdrop {
+  background: color-mix(in srgb, var(--th-background) 60%, transparent);
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+
+  @variant dark {
+    background: color-mix(in srgb, var(--th-background) 64%, transparent);
+  }
+}
+
+@utility dropdown-glass {
+  background: color-mix(
+    in srgb,
+    var(--th-popover) 18%,
+    color-mix(in srgb, var(--th-popover) var(--th-glass-opacity), transparent)
+  );
+  -webkit-backdrop-filter: blur(var(--th-glass-blur)) saturate(var(--th-glass-saturation));
+  backdrop-filter: blur(var(--th-glass-blur)) saturate(var(--th-glass-saturation));
+  border: 1px solid color-mix(in srgb, var(--th-foreground) 10%, transparent);
+}
+
+@utility scrollbar-thin {
+  scrollbar-width: thin;
+  scrollbar-color: var(--th-scrollbar-thumb) transparent;
+  &:hover {
+    scrollbar-color: var(--th-scrollbar-thumb-hover) transparent;
+  }
+}
+
+/* A hairline that fades in at both ends, for the seams between stacked sections. */
+@utility hairline-fade {
+  background: linear-gradient(to right, transparent, var(--th-border) 12%, var(--th-border) 88%, transparent);
+}
+
+/* A tinted, blurred notice surface, like T3 Code's `alert-glass`. */
+@utility notice-glass {
+  --notice-tint: var(--th-info);
+  background:
+    linear-gradient(
+      color-mix(in srgb, var(--notice-tint) 6%, transparent),
+      color-mix(in srgb, var(--notice-tint) 6%, transparent)
+    ),
+    color-mix(in srgb, var(--th-background) 72%, transparent);
+  border-color: color-mix(in srgb, var(--notice-tint) 22%, transparent);
+
+  &[data-tone="warning"] {
+    --notice-tint: var(--th-warning);
+  }
+  &[data-tone="destructive"] {
+    --notice-tint: var(--th-destructive);
+  }
+  &[data-tone="success"] {
+    --notice-tint: var(--th-success);
+  }
+  &[data-tone="muted"] {
+    --notice-tint: var(--th-foreground);
+    background: color-mix(in srgb, var(--th-foreground) 3%, transparent);
+    border-color: color-mix(in srgb, var(--th-border) 80%, transparent);
+  }
+}
+
+@keyframes t3host-rise {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+@utility animate-rise {
+  animation: t3host-rise 220ms var(--ease-drawer) both;
+}

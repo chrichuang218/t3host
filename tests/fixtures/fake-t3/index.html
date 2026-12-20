@@ -1,0 +1,165 @@
+<!doctype html>
+<!--
+  Fake T3 Code shell for T3Host E2E tests and the UI playground.
+  It reproduces only what T3Host depends on: the semantic design tokens on :root / html.dark,
+  the sidebar footer DOM (data-slot="sidebar-footer" + icon buttons with aria-labels), the chat
+  composer footer (data-chat-composer-* hooks and flex rules of T3's ChatComposer) and a
+  same-origin iframe (T3 renders MCP apps / previews in iframes, which T3Host must ignore).
+  Token values approximate the official light/dark themes (MIT, pingdotgg/t3code).
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>T3 Code (fake)</title>
+    <style>
+      :root {
+        --radius: 0.5rem;
+        --background: #fcfcfc;
+        --foreground: #18181b;
+        --card: #ffffff;
+        --card-foreground: #18181b;
+        --popover: #ffffff;
+        --popover-foreground: #18181b;
+        --primary: oklch(0.488 0.217 264);
+        --primary-foreground: #ffffff;
+        --secondary: #fafafa;
+        --secondary-foreground: #27272a;
+        --muted: #fafafa;
+        --muted-foreground: #71717a;
+        --accent: #f4f4f5;
+        --accent-foreground: #18181b;
+        --destructive: #ef4444;
+        --border: #e4e4e7;
+        --input: #d4d4d8;
+        --ring: var(--primary);
+        --info: #3b82f6;
+        --success: #10b981;
+        --warning: #f59e0b;
+        --sidebar: #fafafa;
+        --sidebar-foreground: #18181b;
+        --sidebar-muted-foreground: #71717a;
+        --sidebar-border: #e4e4e7;
+        --contrast-foreground: #18181b;
+        --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+        color-scheme: light;
+      }
+      html.dark {
+        --background: #111113;
+        --foreground: #f4f4f5;
+        --card: #18181b;
+        --card-foreground: #f4f4f5;
+        --popover: #1c1c1f;
+        --popover-foreground: #f4f4f5;
+        --primary: oklch(0.588 0.217 264);
+        --secondary: #27272a;
+        --secondary-foreground: #f4f4f5;
+        --muted: #27272a;
+        --muted-foreground: #a1a1aa;
+        --accent: #27272a;
+        --accent-foreground: #f4f4f5;
+        --border: #2e2e33;
+        --input: #3f3f46;
+        --sidebar: #141416;
+        --sidebar-foreground: #f4f4f5;
+        --sidebar-muted-foreground: #a1a1aa;
+        --sidebar-border: #27272a;
+        --contrast-foreground: #f4f4f5;
+        color-scheme: dark;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        height: 100vh;
+        display: flex;
+        font-family: var(--font-sans);
+        background: var(--background);
+        color: var(--foreground);
+      }
+      aside {
+        width: 260px;
+        display: flex;
+        flex-direction: column;
+        background: var(--sidebar);
+        border-right: 1px solid var(--sidebar-border);
+      }
+      aside .threads { flex: 1; padding: 12px; font-size: 13px; color: var(--sidebar-muted-foreground); }
+      [data-slot="sidebar-footer"] { padding: 8px; border-top: 1px solid var(--sidebar-border); }
+      [data-slot="sidebar-footer"] ul { list-style: none; display: flex; gap: 4px; margin: 0; padding: 0; }
+      [data-slot="sidebar-footer"] button {
+        width: 28px;
+        height: 28px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border: 0;
+        border-radius: var(--radius);
+        background: transparent;
+        color: var(--sidebar-muted-foreground);
+        cursor: pointer;
+      }
+      main { flex: 1; min-width: 0; padding: 24px; }
+      /* T3's composer footer: "flex min-w-0 flex-nowrap items-center overflow-visible px-2 pb-2". */
+      [data-chat-composer-form] { max-width: 720px; margin-top: 16px; border: 1px solid var(--border); border-radius: 16px; background: var(--card); }
+      [data-testid="composer-editor"] { min-height: 48px; padding: 12px; font-size: 14px; outline: none; }
+      [data-chat-composer-footer] { display: flex; min-width: 0; flex-wrap: nowrap; align-items: center; overflow: visible; padding: 0 8px 8px; }
+      [data-chat-composer-footer] .me-2 { margin-inline-end: 8px; }
+      [data-chat-composer-actions="right"] { display: flex; min-width: 0; flex: 1; flex-wrap: nowrap; align-items: center; justify-content: flex-end; gap: 8px; }
+      [data-chat-composer-footer-controls] { position: relative; display: flex; min-width: 0; flex: 1; align-items: center; justify-content: flex-end; gap: 2px; }
+      [data-chat-composer-form] button { height: 28px; display: inline-flex; align-items: center; gap: 6px; border: 0; border-radius: 8px; padding: 0 8px; background: transparent; color: var(--muted-foreground); font: inherit; font-size: 13px; cursor: pointer; }
+      [data-chat-provider-model-picker] { display: flex; min-width: 0; }
+      [data-chat-provider-model-picker] button { min-width: 0; }
+      [data-chat-provider-model-picker-label] { min-width: 0; max-width: 14rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      /* Hover states last, so no plain rule follows a more specific one. */
+      [data-slot="sidebar-footer"] button:hover { background: var(--accent); color: var(--sidebar-foreground); }
+      [data-chat-composer-form] button:hover { background: var(--accent); color: var(--foreground); }
+      iframe { width: 100%; height: 120px; border: 1px dashed var(--border); border-radius: var(--radius); }
+    </style>
+    <script>
+      // ?theme=dark mirrors T3's `html.dark` class switch.
+      if (new URLSearchParams(location.search).get("theme") === "dark") document.documentElement.classList.add("dark");
+    </script>
+  </head>
+  <body>
+    <aside data-slot="sidebar">
+      <div class="threads">Threads…</div>
+      <div data-slot="sidebar-footer">
+        <ul data-slot="sidebar-menu" class="flex-row items-center">
+          <li data-slot="sidebar-menu-item" class="shrink-0">
+            <button type="button" data-slot="sidebar-menu-button" aria-label="Settings">
+              <svg aria-hidden="true" class="lucide lucide-settings" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3" /></svg>
+            </button>
+          </li>
+          <li data-slot="sidebar-menu-item" class="shrink-0">
+            <button type="button" data-slot="sidebar-menu-button" aria-label="Usage">
+              <svg aria-hidden="true" class="lucide lucide-chart-no-axes-column" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 21v-6M12 21V3M19 21V9" /></svg>
+            </button>
+          </li>
+        </ul>
+      </div>
+    </aside>
+    <main>
+      <h1 style="font-size: 16px">Fake T3 Code</h1>
+      <p style="color: var(--muted-foreground); font-size: 13px">Only the parts T3Host relies on are reproduced.</p>
+      <form data-chat-composer-form="true" onsubmit="event.preventDefault()">
+        <div data-testid="composer-editor" contenteditable="true"></div>
+        <div data-chat-composer-footer="true">
+          <div class="me-2"><button type="button" data-slot="menu-trigger" aria-label="Add files or folders">+</button></div>
+          <div data-chat-composer-actions="right">
+            <div data-chat-composer-controls="footer" data-chat-composer-footer-controls="true">
+              <div data-chat-provider-model-picker="true">
+                <button type="button" data-slot="popover-trigger" aria-label="GPT 6.2 Sol, High"><span data-chat-provider-model-picker-label="true">GPT 6.2 Sol · High</span></button>
+              </div>
+              <button type="button" data-slot="menu-trigger" aria-label="More options">⋯</button>
+            </div>
+            <button type="button" data-slot="button" aria-label="Start voice input">🎙</button>
+            <button type="submit" aria-label="Send">↑</button>
+          </div>
+        </div>
+      </form>
+      <iframe
+        title="mcp-app"
+        srcdoc="<div data-slot='sidebar-footer'><ul><li><button aria-label='Usage'><svg class='lucide-chart-no-axes-column'></svg></button></li></ul></div>"
+      ></iframe>
+    </main>
+  </body>
+</html>
