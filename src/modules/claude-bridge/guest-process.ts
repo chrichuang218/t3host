@@ -48,8 +48,8 @@ export function stopGroup(child: ChildProcess) {
   }, 80);
 }
 
-// A stable, guest-only cwd lets Claude resume the same thread without sharing
-// another thread's files. Reject existing links, mounts and populated folders.
+// Reuse files created by earlier turns. Only the working directory is per
+// thread. Guest tools still have the guest user's access to existing shares.
 export function scratchDirectory(home: string, threadId: string) {
   const name = createHash("sha256").update(threadId).digest("hex");
   let dir = path.join(home, ".local", "share");
@@ -71,11 +71,11 @@ export function scratchDirectory(home: string, threadId: string) {
       )
         throw new CageError("project");
     }
-    if (fs.readdirSync(dir).length === 0) return dir;
+    return dir;
   } catch {
     // Never include the guest home or a path supplied by the caller in errors.
+    throw new CageError("project");
   }
-  throw new CageError("project");
 }
 
 export async function launchClaude(start: Start, signal: AbortSignal, authorized: () => boolean) {

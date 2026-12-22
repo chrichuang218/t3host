@@ -105,18 +105,18 @@ T3 Code handles model switching, streaming, approvals, stopping and history hand
 
 - **Install [T3Host](#install) and [Cage for Windows](https://github.com/Lee-xeo/Claude-Cage/blob/main/docs/windows.md)** (full version, guide in Chinese). Use a local Debian VM with Node.js 22+ in the guest. Windows needs .NET Framework 4.x and T3's default data directory.
 - **Check the program folder.** T3Host only looks for `%LOCALAPPDATA%\Programs\Cage\resources\cage.exe`. If the file isn't there, the Claude · Cage tab won't appear. If the installer suggests `D:\Cage`, run `Join-Path $env:LOCALAPPDATA 'Programs\Cage'` in PowerShell and enter the full path it prints. You can store the VM data elsewhere.
-- **Prepare your account and project.** Sign in to a managed Claude account inside Cage using the environment's network. Dedicated per-account routes are unsupported. Choose **No project** for chat only. To work on files, share the Windows project folder in Cage first. Edits to shared files change the originals on Windows.
+- **Prepare your account and project.** Sign in to a managed Claude account inside Cage using the environment's network. Dedicated per-account routes are unsupported. Choose **No project** to work in the VM. To start in a Windows project folder, share it in Cage first.
 
 Restart T3 Code after installing Cage and open **T3Host → Claude · Cage**. Follow the steps below to disable local Claude, create the launcher and register the provider. The standalone web dashboard has no Cage controls.
 
-> **Review the guest settings first.** Shared projects and **No project** chats load the bound Cage account's Claude Code user settings inside the VM, including language, plugins and hooks. Account hooks can run commands and read or write memory even when the model's file and shell tools are off. Manage them in the guest account. Chats exclude project and local settings from shared folders.
+> **Review guest settings and shares first.** In both modes, tools can access existing Cage shares subject to permissions. Edits affect the original Windows files. Both modes load the bound account's Claude Code user settings inside the VM, including language, plugins and hooks. Account hooks can run commands and read or write memory. Chats exclude project and local settings from shared folders.
 
 ### Setup
 
 1. Start the Debian guest in Cage and verify that your account is signed in and the network checks pass.
 2. Disable local Claude and other Claude instances in T3 Settings → Agent providers. Remove Claude project overrides and the fallback model. Keep Codex and Antigravity enabled.
 3. In **Claude · Cage**, refresh, select your account and choose **Create launcher**, then **Copy all**. In **T3 Settings → Agent providers**, select this computer and all projects. Add a Claude instance named **Claude · Cage**, ID `claude-cage`. **Before saving**, fill in the executable and configuration paths. Leave launch arguments and environment overrides empty. Keep usage access off.
-4. Refresh the tab and click **Check sign-in & limits**. This verifies the bound account and reads subscription limits inside Cage without sending a chat message. Choose **Claude · Cage** in **No project** or a shared project. No project chats use a private empty folder in the VM with file and shell tools off. In projects, choose approval-required mode to review actions individually.
+4. Refresh the tab and click **Check sign-in & limits**. This verifies the bound account and reads subscription limits inside Cage without sending a chat message. Choose **Claude · Cage** in **No project** or a shared project. Both modes support native Claude Code tools and run commands inside the Linux VM. **No project** keeps a separate working directory per thread, so files remain available when you resume. Choose approval-required mode to review actions individually.
 
 <details>
 <summary>View the launcher setup screen with demo data</summary>
@@ -144,7 +144,7 @@ T3 can trim long histories when transferring context between providers. Windows 
 
 ### Temporary image previews
 
-In shared project chats, T3 shows images Claude opens with `Read` under the guest's `/tmp` in tool history and replies. No extra folder share is needed. Embedded images use the copy read in that turn. For a link or standalone path, T3Host adds the preview at the end of the reply.
+In both modes, T3 shows images Claude opens with `Read` under the guest's `/tmp` in tool history and replies. No extra folder share is needed. Embedded images use the copy read in that turn. For a link or standalone path, T3Host adds the preview at the end of the reply.
 
 T3Host caches PNG, JPEG, GIF and WebP previews (up to 10 MiB each) in `~/.t3host/claude-native/image-cache/`. The cache survives restarts and evicts the oldest images first above 2 GiB. Evicted previews disappear from history. Save the image in a shared project if you need the original or the tool returns no image data. Upgrading does not backfill earlier reads.
 

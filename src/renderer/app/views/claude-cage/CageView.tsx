@@ -329,8 +329,8 @@ function ProjectList({ names }: { names?: string[] }) {
       ) : null}
       <p>
         {t(
-          "项目会话只能读写在 Cage 中共享的 Windows 文件夹，改动会同步回本机，不同工作树需分别共享。「无项目」使用客机内的空目录，只能对话，不会用到这些文件夹。",
-          "Project sessions can access only the Windows folders shared in Cage, and changes sync back to Windows. Share each worktree separately. No project chats use an empty folder in the VM and none of these folders.",
+          "「无项目」为每个会话保留独立的客机目录。两种模式都能按权限访问 Cage 已共享的文件夹，修改会写回 Windows。不同工作树需分别共享。",
+          "No project keeps a separate VM folder for each thread. In either mode, tools can access existing Cage shares with the selected permissions. Edits affect Windows files. Share each worktree separately.",
         )}
       </p>
     </div>
@@ -449,8 +449,8 @@ const STEPS = () => [
   [
     t("准备 Cage", "Prepare Cage"),
     t(
-      "启动本地客机，在 Cage 内登录受管账号并确认联网检查通过。纯对话无需共享文件夹。",
-      "Start the local VM, sign in to a managed account inside Cage and verify networking. Chat needs no shared folder.",
+      "启动本地客机，在 Cage 内登录受管账号并确认联网检查通过。「无项目」无需共享文件夹。",
+      "Start the local VM, sign in to a managed account inside Cage and verify networking. You can use No project without sharing a folder.",
     ),
   ],
   [

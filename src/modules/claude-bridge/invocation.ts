@@ -187,7 +187,6 @@ export function invocation(
       if (scratch) requireCanonical(value, realPath);
       continue;
     }
-    if (scratch && ["--tools", "--allowedTools", "--allowed-tools"].includes(key)) continue;
     if (key === "--settings") {
       out.push(key, settingsArg(value));
       continue;
@@ -197,7 +196,7 @@ export function invocation(
     if (["--session-id", "--resume", "--resume-session-at"].includes(key) && !/^[\w-]{1,160}$/.test(value))
       throw new CageError("command");
     if (key === "--permission-prompt-tool" && value !== "stdio") throw new CageError("command");
-    if (key === "--allowedTools" && value === "mcp__t3-code__*") continue;
+    if ((key === "--allowedTools" || key === "--allowed-tools") && value === "mcp__t3-code__*") continue;
     out.push(...(eq < 0 ? [key, value] : [raw]));
   }
   out.push("--strict-mcp-config");
@@ -240,11 +239,6 @@ export function invocation(
   // Only chats inherit the verified guest account's settings. Never load
   // project or local settings from a Windows share.
   out.push("--setting-sources=user");
-  if (scratch) {
-    // Cage may already have other shares. A scratch chat has no file or shell tools.
-    out.push("--tools=");
-    if (!flags.has("--disable-slash-commands")) out.push("--disable-slash-commands");
-    return { mode: "chat", args: out, cwd: null, scratch: true, threadId };
-  }
+  if (scratch) return { mode: "chat", args: out, cwd: null, scratch: true, threadId };
   return { mode: "chat", args: out, cwd: sharedCwd(cwd, projects, realPath), threadId };
 }

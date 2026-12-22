@@ -59,7 +59,7 @@ function replay(dir = cacheDir(), thread = "thread:demo") {
   return { dir, send, use, complete, permission, respond };
 }
 
-it("publishes the cached PNG before T3 sees the completed Read, even with split stdout frames", async () => {
+it.each([false, true])("caches split Read results before display (scratch=%s)", async (scratch) => {
   const dir = cacheDir();
   const fixture = cageFixture();
   const child = Object.assign(new EventEmitter(), {
@@ -92,7 +92,13 @@ it("publishes the cached PNG before T3 sees the completed Read, even with split 
     output,
     signal: new AbortController().signal,
     inspect: async () => fixture.inspect(),
-    invocation: () => ({ mode: "chat", cwd: guest, threadId: "thread:demo", args: [] }),
+    invocation: () => ({
+      mode: "chat",
+      cwd: scratch ? null : guest,
+      scratch: scratch || undefined,
+      threadId: "thread:demo",
+      args: [],
+    }),
     launch: () => {
       queueMicrotask(() => {
         child.stdout.write("T3HOST_CAGE/1\nT3HOST_CAGE/READY\n" + JSON.stringify(use) + "\n");
@@ -105,7 +111,7 @@ it("publishes the cached PNG before T3 sees the completed Read, even with split 
     },
   });
   const [temp, project] = frames[0].message.content;
-  expect(project.input.file_path).toBe(host + "\\logo.png");
+  expect(project.input.file_path).toBe(scratch ? guest + "/logo.png" : host + "\\logo.png");
   expect(temp.input.file_path).toMatch(/^.+04-memory\.png$/);
   expect(path.dirname(temp.input.file_path)).toBe(dir);
   expect(preview?.equals(png)).toBe(true);
@@ -217,7 +223,7 @@ it("does not expose an old snapshot after a failed read or across sessions", asy
   expect((await use(ref))[0]).toEqual(ref);
 });
 
-it("instructs only project chats to Read before embedding temporary images", () => {
+it("instructs both chat modes to Read before embedding temporary images", () => {
   const init = JSON.stringify({
     type: "control_request",
     request: { subtype: "initialize", appendSystemPrompt: host },
@@ -228,9 +234,7 @@ it("instructs only project chats to Read before embedding temporary images", () 
   expect(prompt).toContain("Read");
   expect(prompt).toContain("![description](</tmp/");
   expect(sdkInput(init, { mode: "probe", cwd: null, args: [] }, host).input).toBe(init);
-  expect(sdkInput(init, { mode: "chat", cwd: null, scratch: true, args: [] }, host).input).not.toContain(
-    "/tmp/",
-  );
+  expect(sdkInput(init, { mode: "chat", cwd: null, scratch: true, args: [] }, host).input).toContain("/tmp/");
 });
 
 it("leaves other paths, tools, commands, and text alone", async () => {

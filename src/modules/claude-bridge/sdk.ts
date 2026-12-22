@@ -43,24 +43,17 @@ export function sdkInput(
     if (request.subtype === "initialize") {
       if (request.mcpServers || (request.sdkMcpServers && Object.keys(object(request.sdkMcpServers)).length))
         throw new CageError("protocol");
-      if (launch.scratch) {
-        // T3's generated workspace instructions contain the Windows cwd and
-        // host-only tool descriptions. No path translation exists for scratch.
-        request.appendSystemPrompt =
-          "This is a chat-only session in an isolated Linux Cage VM. No host folders or tools are available.";
-        return { input: JSON.stringify(m) };
-      }
-      if (
-        launch.mode === "chat" &&
-        launch.cwd &&
-        (request.appendSystemPrompt == null || typeof request.appendSystemPrompt === "string")
-      ) {
+      if (launch.mode === "chat" && (launch.cwd || launch.scratch)) {
+        // Only shared projects have a Windows workspace to translate.
         const prompt = request.appendSystemPrompt ?? "";
+        if (typeof prompt !== "string") throw new CageError("protocol");
+        const workspace = launch.cwd
+          ? prompt.replaceAll(hostCwd, launch.cwd) + "\nUse the shared project directory " + launch.cwd + "."
+          : "No project is selected. Work in this thread's current guest directory unless the user specifies another location.";
         request.appendSystemPrompt =
-          prompt.replaceAll(hostCwd, launch.cwd) +
-          "\nThis session runs in a Linux Cage VM. Use the shared project directory " +
-          launch.cwd +
-          ". Windows MCP servers, desktop tools and host-only paths are unavailable." +
+          workspace +
+          "\nClaude Code tools run in a Linux Cage VM. System information refers to the VM. " +
+          "Windows MCP servers, desktop tools and host-only paths are unavailable." +
           "\nTo show a /tmp image to the user, first use Read on it in this turn, then embed it in your " +
           "final reply as ![description](</tmp/path/to/image.png>) using the exact absolute guest path.";
         return { input: JSON.stringify(m) };
@@ -90,9 +83,15 @@ export function sdkInput(
   if (m.type === "control_response") {
     const response = object(m.response);
     const reply = object(response.response);
-    if (launch.scratch && reply.updatedInput != null) throw new CageError("protocol");
     const restored = images?.restore(response.request_id, reply);
-    if ((launch.cwd && remapToolPath(object(reply.updatedInput), hostCwd, launch.cwd, true)) || restored)
+    const input = object(reply.updatedInput);
+    // Scratch has no host mapping. Only preview paths can round-trip via Windows.
+    if (
+      launch.scratch &&
+      pathKeys.some((key) => typeof input[key] === "string" && /^(?:[a-z]:[\\/]|\\\\)/i.test(input[key]))
+    )
+      throw new CageError("protocol");
+    if ((launch.cwd && remapToolPath(input, hostCwd, launch.cwd, true)) || restored)
       return { input: JSON.stringify(m) };
   }
   return { input: line };
@@ -161,9 +160,11 @@ export function usageProbe(id: string, reported?: QuotaReading) {
   };
 }
 
+const pathKeys = ["file_path", "notebook_path", "path", "cwd"];
+
 function remapToolPath(input: Json, from: string, to: string, toGuest: boolean) {
   let changed = false;
-  for (const key of ["file_path", "notebook_path", "path", "cwd"]) {
+  for (const key of pathKeys) {
     const v = input[key];
     if (typeof v !== "string") continue;
     const separator = toGuest ? "\\" : "/";
@@ -180,7 +181,7 @@ function remapToolPath(input: Json, from: string, to: string, toGuest: boolean) 
 // the snapshot and result together, leaving partial tokens and tool output intact.
 export async function sdkOutput(
   line: string,
-  guestCwd: string,
+  guestCwd: string | null,
   hostCwd: string,
   images?: CageImageCache,
 ): Promise<string> {
@@ -189,7 +190,7 @@ export async function sdkOutput(
   if (m.type === "control_request" && object(m.request).subtype === "can_use_tool") {
     const request = object(m.request);
     const input = object(request.input);
-    changed = remapToolPath(input, guestCwd, hostCwd, false);
+    if (guestCwd) changed = remapToolPath(input, guestCwd, hostCwd, false);
     if (typeof m.request_id === "string") {
       const source = images?.reserve(request.tool_use_id, request.tool_name, input, m.request_id);
       if (source) {
@@ -213,7 +214,7 @@ export async function sdkOutput(
         }
         if (block?.type !== "tool_use") continue;
         const input = object(block.input);
-        const mapped = remapToolPath(input, guestCwd, hostCwd, false);
+        const mapped = guestCwd && remapToolPath(input, guestCwd, hostCwd, false);
         if (images?.reserve(block.id, block.name, input) || mapped) changed = true;
       }
     }
@@ -227,7 +228,7 @@ export async function sdkOutput(
     }
     images.endTurn();
   }
-  if (m.type === "system" && m.subtype === "init" && m.cwd === guestCwd) {
+  if (guestCwd && m.type === "system" && m.subtype === "init" && m.cwd === guestCwd) {
     m.cwd = hostCwd;
     changed = true;
   }

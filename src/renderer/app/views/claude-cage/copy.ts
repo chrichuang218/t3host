@@ -78,8 +78,8 @@ export function guidance(s: CageStatus, expired: boolean): [string, string] {
       return [
         t("先共享项目文件夹", "Share a project folder"),
         t(
-          "在 Cage 中共享要使用的 Windows 项目目录或工作树。纯对话可直接选择「无项目」。",
-          "Share the Windows project folder or worktree in Cage. For chat only, select No project.",
+          "在 Cage 中共享要使用的 Windows 项目目录或工作树。也可以选择「无项目」，在客机目录中工作。",
+          "Share the Windows project folder or worktree in Cage, or choose No project to work in a VM folder.",
         ),
       ];
     case "dedicated":
@@ -182,8 +182,8 @@ export function guidance(s: CageStatus, expired: boolean): [string, string] {
     return [
       t("登录和额度检查通过", "Sign-in and limits verified"),
       t(
-        "在「无项目」中选择 Claude · Cage 即可纯对话。要读写 Windows 文件，请打开已共享的项目。",
-        "Choose Claude · Cage in No project for chat only. Open a shared project to work with Windows files.",
+        "「无项目」和共享项目都可在客机中执行命令、读写文件。两种模式都能按权限访问已共享的文件夹。",
+        "Both No project and shared projects support commands and file tools in the VM. Existing shares are accessible in either mode, subject to permissions.",
       ),
     ];
   return [
@@ -227,8 +227,8 @@ export function safetyCheckCopy(id: SafetyCheckId): [string, string] {
       return [
         t("文件系统边界", "Filesystem boundary"),
         t(
-          "仅已共享的 Windows 项目可访问，无项目对话不映射宿主文件",
-          "Only shared Windows projects are accessible. No project chats map no host files.",
+          "「无项目」不新增 Windows 共享，已有共享仍可访问",
+          "Choosing No project leaves existing Windows shares accessible without adding new ones.",
         ),
       ];
     case "management_boundary":

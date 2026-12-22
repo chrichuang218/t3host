@@ -226,7 +226,7 @@ describe("Claude SDK and shared workspaces", () => {
   const scratch = (dir: string, resolve = same) =>
     invocation(scratchArgs(dir), dir, threadId, [], settingsFile, resolve);
 
-  it("uses T3's scratch folder grammar and strips all host grants and tools even under a share", () => {
+  it("keeps native tools but strips host grants even when the scratch root is shared", () => {
     for (const name of [
       "2026-12-13-89abcdef",
       "2026-12-13-convert-these-pngs-to-webp-89abcdef",
@@ -236,16 +236,36 @@ describe("Claude SDK and shared workspaces", () => {
       const dir = scratchRoot + "\\" + name;
       const opts = scratch(dir);
       expect(opts).toMatchObject({ mode: "chat", cwd: null, scratch: true, threadId });
-      expect(opts.args).toEqual(
-        expect.arrayContaining(["--tools=", "--disable-slash-commands", "--strict-mcp-config"]),
-      );
-      expect(JSON.stringify(opts)).not.toMatch(
-        /Users|attachments|add-dir|--tools=default|allowedTools|hello/,
-      );
+      expect(opts.args).toEqual(launch().args);
+      expect(JSON.stringify(opts)).not.toMatch(/Users|attachments|add-dir|allowedTools|hello/);
       const args = scratchArgs(dir).map((arg) => arg.replace("--session-id=", "--resume="));
       expect(
         invocation(args, dir, threadId, [{ name: scratchRoot, guest: "/c/shared" }], settingsFile, same),
       ).toMatchObject({ scratch: true, cwd: null });
+    }
+  });
+
+  it("respects the same SDK tool limits and permission modes with and without a project", () => {
+    for (const dir of [cwd, folder]) {
+      for (const mode of ["default", "acceptEdits", "bypassPermissions"]) {
+        const args = scratchArgs(dir).map((arg) =>
+          arg
+            .replace("--tools=default", "--tools=Read,Bash")
+            .replace("--permission-mode=default", "--permission-mode=" + mode),
+        );
+        args.push("--disallowedTools=Write", "--disable-slash-commands");
+        const opts = invocation(args, dir, threadId, projects, settingsFile, same);
+        expect(opts.args).toEqual(
+          expect.arrayContaining([
+            "--permission-mode=" + mode,
+            "--permission-prompt-tool=stdio",
+            "--tools=Read,Bash",
+            "--disallowedTools=Write",
+            "--disable-slash-commands",
+          ]),
+        );
+        expect(opts.args).not.toContain("--tools=");
+      }
     }
   });
 
@@ -267,7 +287,8 @@ describe("Claude SDK and shared workspaces", () => {
         expect(args.filter((s) => s.startsWith("--setting-sources"))).toEqual(["--setting-sources=user"]);
         expect(args).toContain("--strict-mcp-config");
         expect(args.join(" ")).not.toMatch(/host-only|disableAllHooks|project,local/);
-        if (dir === folder) expect(args).toContain("--tools=");
+        expect(args.filter((arg) => arg.startsWith("--tools="))).toEqual(["--tools=default"]);
+        expect(args).not.toContain("--disable-slash-commands");
       }
       expect(fresh[fresh.indexOf("--settings") + 1]).toBe('{"fastMode":true}');
       expect(resumed).not.toContain("--settings");
@@ -327,7 +348,7 @@ describe("Claude SDK and shared workspaces", () => {
     expect(() => invocation(args, folder, threadId, [], settingsFile, same)).toThrow("command");
   });
 
-  it("creates separate empty guest directories, refusing stale content and junctions", () => {
+  it("preserves files on resume in separate guest directories and refuses junctions", () => {
     const home = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "t3host-guest-home-")));
     try {
       const base = path.join(home, ".local", "share", "t3host-cage");
@@ -338,8 +359,11 @@ describe("Claude SDK and shared workspaces", () => {
       if (process.platform === "linux") expect(fs.statSync(dir).mode & 0o777).toBe(0o700);
       expect(scratchDirectory(home, threadId)).toBe(dir);
       expect(scratchDirectory(home, "other")).not.toBe(dir);
-      fs.writeFileSync(path.join(dir, "unexpected"), "fixture");
-      expect(() => scratchDirectory(home, threadId)).toThrow("project");
+      fs.writeFileSync(path.join(dir, "notes.txt"), "fixture");
+      expect(fs.readFileSync(path.join(scratchDirectory(home, threadId), "notes.txt"), "utf8")).toBe(
+        "fixture",
+      );
+      expect(fs.readdirSync(scratchDirectory(home, "other"))).toEqual([]);
       const linkHome = path.join(home, "other");
       fs.mkdirSync(path.join(linkHome, ".local", "share"), { recursive: true });
       fs.symlinkSync(base, path.join(linkHome, ".local", "share", "t3host-cage"), "junction");
@@ -355,7 +379,16 @@ describe("Claude SDK and shared workspaces", () => {
       type: "control_request",
       request: { subtype: "initialize", appendSystemPrompt: folder },
     });
-    expect(sdkInput(init, opts, folder).input).not.toContain("owner");
+    const prompt = JSON.parse(sdkInput(init, opts, folder).input!).request.appendSystemPrompt;
+    expect(prompt).toContain("Linux Cage VM");
+    expect(prompt).not.toMatch(/owner|chat-only|no tools/i);
+    for (const updatedInput of [{ command: "free -h" }, { file_path: "/home/guest/notes.txt" }]) {
+      const approval = JSON.stringify({
+        type: "control_response",
+        response: { response: { behavior: "allow", updatedInput } },
+      });
+      expect(sdkInput(approval, opts, folder).input).toBe(approval);
+    }
     const reply = {
       type: "control_response",
       response: { response: { updatedInput: { file_path: folder + "\\a" } } },
@@ -607,10 +640,12 @@ describe("Claude SDK and shared workspaces", () => {
         },
       },
     };
-    const res = sdkInput(JSON.stringify(request), launch(), cwd);
-    expect(res.input).toBeUndefined();
-    expect(res.response).not.toMatch(/127\.0\.0\.1|private-value/);
-    expect(JSON.parse(res.response ?? "").response.response.errors["t3-code"]).toBeTruthy();
+    for (const opts of [launch(), scratch(folder)]) {
+      const res = sdkInput(JSON.stringify(request), opts, cwd);
+      expect(res.input).toBeUndefined();
+      expect(res.response).not.toMatch(/127\.0\.0\.1|private-value/);
+      expect(JSON.parse(res.response ?? "").response.response.errors["t3-code"]).toBeTruthy();
+    }
   });
   it("translates tool paths both ways but never rewrites code or prompts", async () => {
     const input = { file_path: guest + "/src/a.ts", content: guest + "/unchanged" };

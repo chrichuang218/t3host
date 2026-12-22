@@ -81,7 +81,7 @@ export async function runSession(session: Session) {
   const streaming =
     invocation.mode === "chat" || invocation.mode === "probe" || invocation.args.includes("stream-json");
   const images =
-    session.imageCacheDir && invocation.mode === "chat" && invocation.cwd && invocation.threadId
+    session.imageCacheDir && invocation.mode === "chat" && invocation.threadId
       ? new CageImageCache(session.imageCacheDir, invocation.threadId)
       : undefined;
   let lease = 0,
@@ -257,7 +257,9 @@ export async function runSession(session: Session) {
         continue;
       }
       const data =
-        streaming && invocation.cwd ? await sdkOutput(line, invocation.cwd, session.cwd, images) : line;
+        streaming && (invocation.cwd || invocation.scratch)
+          ? await sdkOutput(line, invocation.cwd, session.cwd, images)
+          : line;
       if (!authorized()) throw new CageError(issue ?? (session.signal.aborted ? "disconnected" : "unsafe"));
       await write(session.output, data + "\n");
     }
