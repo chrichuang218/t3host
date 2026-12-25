@@ -118,9 +118,11 @@ export class CageImageCache {
     if (name !== "Read" || typeof id !== "string" || !id) return;
     const key = typeof input.file_path === "string" ? "file_path" : "path";
     const source = input[key];
+    // Shared workspace paths have already been translated to Windows paths.
+    // Remaining absolute guest paths are labels only, never host read targets.
     if (
       typeof source !== "string" ||
-      !source.startsWith("/tmp/") ||
+      !path.posix.isAbsolute(source) ||
       !imageExtension.test(source) ||
       /[\\\p{Cc}]/u.test(source) ||
       path.posix.normalize(source) !== source

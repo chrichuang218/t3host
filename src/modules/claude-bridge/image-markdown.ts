@@ -1,17 +1,17 @@
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
-// Consume whole links and code spans so a command or a remote URL containing
-// "/tmp/" never becomes a local image. Only an exact path can name a preview.
+// Consume whole links and code spans so a command or remote URL containing
+// a guest path never becomes a local image. Only an exact cache hit qualifies.
 const link =
   /(?<![\\!])(!?\[[^[\]\n]*\])\(\s*(?:<([^>\n]+)>|((?:[^()\s]|\([^()\n]*\))+))(\s+"[^"\n]*")?\s*\)/;
 const span = /(?<![\\`])(?<ticks>`+)([^`\n]+)\k<ticks>(?!`)/;
-const bare = /(?<![\w./:-])\/tmp\/[^\s`<>()，。；、]+?(?=[.,;:]?(?:\s|$)|[，。；、)])/;
+const bare = /(?<![\w./:-])(?:file:\/\/)?\/[^\s`<>()，。；、]+?(?=[.,;:]?(?:\s|$)|[，。；、)])/;
 const inline = new RegExp([link.source, span.source, bare.source].join("|"), "gu");
 
 function lookup(source: string, images: ReadonlyMap<string, string>) {
-  const guest = source.replace(/^file:\/\/(?=\/tmp\/)/, "");
-  if (!guest.startsWith("/tmp/")) return;
+  const guest = source.replace(/^file:\/\/(?=\/)/, "");
+  if (!guest.startsWith("/")) return;
   if (images.has(guest)) return guest;
   try {
     const decoded = decodeURIComponent(guest);
@@ -22,7 +22,7 @@ function lookup(source: string, images: ReadonlyMap<string, string>) {
 }
 
 export function previewMarkdown(text: string, images: ReadonlyMap<string, string>) {
-  if (!images.size || !text.includes("/tmp/")) return text;
+  if (!images.size || !text.includes("/")) return text;
   const linked = new Map<string, string>();
   const embedded = new Set<string>();
   let fence = "";

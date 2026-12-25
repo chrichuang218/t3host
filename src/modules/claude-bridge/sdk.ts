@@ -54,7 +54,7 @@ export function sdkInput(
           workspace +
           "\nClaude Code tools run in a Linux Cage VM. System information refers to the VM. " +
           "Windows MCP servers, desktop tools and host-only paths are unavailable." +
-          "\nTo show a /tmp image to the user, first use Read on it in this turn, then embed it in your " +
+          "\nTo show a guest image outside the shared project, use Read on its absolute path in this turn, then embed it in your " +
           "final reply as ![description](</tmp/path/to/image.png>) using the exact absolute guest path.";
         return { input: JSON.stringify(m) };
       }

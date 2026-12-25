@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Fix Claude · Cage image previews for unmapped absolute guest paths outside `/tmp`, including the guest home directory and no-project workspaces.
+
 ## [1.0.0] - 2026-12-20
 
 First public release of T3Host, an independent community project for T3 Code desktop.

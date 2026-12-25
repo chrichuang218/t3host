@@ -142,9 +142,9 @@ Refresh and `t3host claude-setup --account 01 --check` only check configuration 
 
 T3 can trim long histories when transferring context between providers. Windows MCP servers and host-only attachment paths are unavailable in the VM. Edits to shared files are written back to Windows. Authorize each additional worktree in Cage. A failed account, shared-path or network check ends the current bridge session. Once the issue is resolved, refresh the provider and retry manually.
 
-### Temporary image previews
+### Guest image previews
 
-In both modes, T3 shows images Claude opens with `Read` under the guest's `/tmp` in tool history and replies. No extra folder share is needed. Embedded images use the copy read in that turn. For a link or standalone path, T3Host adds the preview at the end of the reply.
+Images in the shared project use their mapped Windows paths. For unmapped guest images, such as `/home/user/shot.png` or `/tmp/shot.png`, T3 shows a preview in tool history and replies when Claude uses `Read` with the absolute path. This also works without a project and requires no extra folder shares. Embedded images use the copy read in that turn. For a link or standalone path, T3Host adds the preview at the end of the reply.
 
 T3Host caches PNG, JPEG, GIF and WebP previews (up to 10 MiB each) in `~/.t3host/claude-native/image-cache/`. The cache survives restarts and evicts the oldest images first above 2 GiB. Evicted previews disappear from history. Save the image in a shared project if you need the original or the tool returns no image data. Upgrading does not backfill earlier reads.
 

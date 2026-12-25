@@ -72,7 +72,12 @@ it.each([false, true])("caches split Read results before display (scratch=%s)", 
   const output = new PassThrough();
   const use = {
     type: "assistant",
-    message: { content: [read("first"), read("project", guest + "/logo.png")] },
+    message: {
+      content: [
+        read("first", scratch ? "/home/guest/.local/share/t3host-cage/scratch/abc/04-memory.png" : shot),
+        read("project", guest + "/logo.png"),
+      ],
+    },
   };
   const done = { type: "user", message: { content: [result("first")] } };
   const frames: any[] = [];
@@ -111,7 +116,8 @@ it.each([false, true])("caches split Read results before display (scratch=%s)", 
     },
   });
   const [temp, project] = frames[0].message.content;
-  expect(project.input.file_path).toBe(scratch ? guest + "/logo.png" : host + "\\logo.png");
+  if (scratch) expect(path.dirname(project.input.file_path)).toBe(dir);
+  else expect(project.input.file_path).toBe(host + "\\logo.png");
   expect(temp.input.file_path).toMatch(/^.+04-memory\.png$/);
   expect(path.dirname(temp.input.file_path)).toBe(dir);
   expect(preview?.equals(png)).toBe(true);
@@ -135,6 +141,28 @@ it.each(["permission", "assistant"])(
       tool_use_result: { type: "image", file: { type: "image/png", base64: image.source.data } },
     });
     expect(fs.readFileSync(tool.input.file_path).equals(png)).toBe(true);
+  },
+);
+
+it.each(["/home/guest/film/ref", "/var/tmp", "/dev/shm", "/opt/custom"])(
+  "previews an unmapped Read from %s in tool history and replies",
+  async (folder) => {
+    const { use, complete, dir } = replay();
+    const file = folder + "/opus_xhigh.png";
+    const [tool] = await use(read("home", file));
+    await complete([result("home")]);
+    const local = tool.input.file_path;
+    expect(path.dirname(local)).toBe(dir);
+    expect(fs.readFileSync(local).equals(png)).toBe(true);
+    const url = pathToFileURL(local).href;
+    const [reply] = await use({ type: "text", text: "![截图](<" + file + ">)" });
+    expect(reply.text).toBe("![截图](" + url + ")");
+    const [link] = await use({ type: "text", text: "[截图](file://" + file + ")\n" + file });
+    expect(link.text).toBe(
+      "[截图](" + url + ")\n[opus\\_xhigh.png](" + url + ")\n\n![opus\\_xhigh.png](" + url + ")",
+    );
+    const external = "https://example.org" + file;
+    expect((await use({ type: "text", text: external }))[0].text).toBe(external);
   },
 );
 
@@ -223,7 +251,7 @@ it("does not expose an old snapshot after a failed read or across sessions", asy
   expect((await use(ref))[0]).toEqual(ref);
 });
 
-it("instructs both chat modes to Read before embedding temporary images", () => {
+it("instructs both chat modes to Read before embedding guest images", () => {
   const init = JSON.stringify({
     type: "control_request",
     request: { subtype: "initialize", appendSystemPrompt: host },
@@ -243,8 +271,12 @@ it("leaves other paths, tools, commands, and text alone", async () => {
     read("a", "/tmp/../secrets.png"),
     read("b", "/tmp/other.txt"),
     read("c", "/tmp/a.svg"),
-    read("d", "/tmpx/a.png"),
-    read("e", "/home/test/screenshot.png"),
+    read("d", "//server/share/a.png"),
+    read("e", "/home/test/../screenshot.png"),
+    read("relative", "shots/a.png"),
+    read("win", "C:\\shots\\a.png"),
+    read("url", "https://example.org/a.png"),
+    read("mixed", "/home/test\\a.png"),
     { ...read("f"), name: "Write" },
     { ...read("g"), name: "mcp__server__Read" },
     { type: "text", text: shot },
