@@ -14,6 +14,10 @@
 
 > T3Host 是独立社区项目，与 T3 Tools Inc. 和 Anthropic 无关。参见[商标声明](NOTICE)。
 
+https://github.com/user-attachments/assets/778216ff-bb74-4193-ba6e-93d3f7100a19
+
+<p align="center"><sub>演示视频（78 秒，建议开声音）。界面照真实录屏重绘，等待时间已缩短。</sub></p>
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/cage-relay-dark-zh.png">
   <img src="docs/images/cage-relay-zh.png" alt="在同一条 T3 Code 会话中，Claude · Cage 在 Debian 虚拟机里设计方案，用户切到本机 Codex 实现和测试，再按需切到 Antigravity 的 Gemini 复核">

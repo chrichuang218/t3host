@@ -14,6 +14,10 @@
 
 > T3Host is a community project unaffiliated with T3 Tools Inc. or Anthropic. See the [trademark notice](NOTICE).
 
+https://github.com/user-attachments/assets/778216ff-bb74-4193-ba6e-93d3f7100a19
+
+<p align="center"><sub>Demo video (78s, sound on recommended; Chinese UI). Re-rendered from real recordings with wait times shortened.</sub></p>
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/cage-relay-dark-en.png">
   <img src="docs/images/cage-relay-en.png" alt="In one T3 Code thread, Claude · Cage drafts a design in a Debian VM. The user switches to Codex on Windows to implement and test it, then optionally to Gemini via Antigravity for review.">
