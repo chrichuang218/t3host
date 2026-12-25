@@ -133,8 +133,9 @@ export function seedThreadUsage(
   const turn = db.prepare(
     "INSERT INTO orchestration_v2_projection_provider_turns (provider_turn_id, thread_id, provider_thread_id, node_id, run_attempt_id, ordinal, status, started_at, completed_at, payload_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
   );
+  // T3 Code keeps a node's provider ids only in its payload; their columns stay NULL.
   const node = db.prepare(
-    "INSERT INTO orchestration_v2_projection_nodes (node_id, thread_id, root_node_id, kind, status, provider_thread_id, provider_turn_id, started_at, completed_at, payload_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '{}')",
+    "INSERT INTO orchestration_v2_projection_nodes (node_id, thread_id, root_node_id, kind, status, started_at, completed_at, payload_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
   );
   const ordinals = new Map<string, number>();
   for (const t of turns) {
@@ -166,10 +167,9 @@ export function seedThreadUsage(
         `node-${turnSeq}`,
         n.kind ?? "tool_call",
         n.to === null ? "running" : "completed",
-        t.providerThreadId,
-        `turn-${turnSeq}`,
         offset(n.from),
         n.to === null ? null : offset(n.to),
+        JSON.stringify({ providerThreadId: t.providerThreadId, providerTurnId: `turn-${turnSeq}` }),
       );
     }
   }

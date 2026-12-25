@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 - Fix Claude · Cage image previews for unmapped absolute guest paths outside `/tmp`, including the guest home directory and no-project workspaces.
+- Fix output speed (`tok/s`) missing from the session usage capsule and details with T3 Code 0.1.17 and later, which no longer fills the database column that linked tool runs to their turn.
 
 ## [1.0.0] - 2026-12-20
 

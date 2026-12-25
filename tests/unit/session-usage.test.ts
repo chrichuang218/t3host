@@ -305,6 +305,23 @@ describe("session usage", () => {
     });
   });
 
+  it("links nodes to turns by payload, whether or not T3 Code filled the provider_turn_id column", () => {
+    seedHandoff();
+    const db = new DatabaseSync(dbPath);
+    const filled = "SELECT count(provider_turn_id) AS n FROM orchestration_v2_projection_nodes";
+    // T3 Code 0.1.17 and later: the column stays NULL.
+    expect(db.prepare(filled).get()).toEqual({ n: 0 });
+    const current = found(getThreadUsage(ctx, "th-1")).speed;
+    expect(current?.last?.rate).toBe(2_000 / 35);
+    // Earlier versions wrote the id to both places.
+    db.exec(
+      "UPDATE orchestration_v2_projection_nodes SET provider_turn_id = json_extract(payload_json, '$.providerTurnId')",
+    );
+    expect(db.prepare(filled).get()).not.toEqual({ n: 0 });
+    db.close();
+    expect(found(getThreadUsage(ctx, "th-1")).speed).toEqual(current);
+  });
+
   it("skips missing time evidence and does not deduct parallel tools as blocking time", () => {
     const db = createMockStateDb(dbPath);
     seedThreadUsage(db, {

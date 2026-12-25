@@ -218,18 +218,20 @@ export function readThreadUsage(
   const timings = tables.has(NODES) ? new Map<string, { waits: Interval[]; output: Interval[] }>() : null;
   if (timings) {
     const kinds = [...WAIT_NODE_KINDS, ...OUTPUT_NODE_KINDS];
+    // The turn id comes from the payload: since 0.1.17 T3 Code leaves the provider_turn_id column NULL.
     const rows = db
       .prepare(
-        `SELECT provider_turn_id, kind, started_at, completed_at FROM ${NODES}
+        `SELECT json_extract(payload_json, '$.providerTurnId') AS turn_id, kind, started_at, completed_at
+        FROM ${NODES}
         WHERE thread_id = ? AND kind IN (${kinds.map(() => "?").join(", ")})
-          AND provider_turn_id IS NOT NULL AND started_at IS NOT NULL AND completed_at IS NOT NULL`,
+          AND started_at IS NOT NULL AND completed_at IS NOT NULL`,
       )
       .iterate(threadId, ...kinds);
     for (const r of rows) {
       const start = ms(str(r.started_at));
       const end = ms(str(r.completed_at));
-      if (start === null || end === null || end <= start) continue;
-      const id = String(r.provider_turn_id);
+      const id = str(r.turn_id);
+      if (id === null || start === null || end === null || end <= start) continue;
       let nodes = timings.get(id);
       if (!nodes) {
         nodes = { waits: [], output: [] };
