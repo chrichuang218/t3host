@@ -125,6 +125,12 @@ Restart T3 Code after installing Cage and open **T3Host → Claude · Cage**. Fo
 
 </details>
 
+Once the checks pass, the panel shows **Ready to use**. Expand **Shared projects** to see which folders Claude can access.
+
+![Claude · Cage ready to use, showing subscription limits, safety checks and shared projects (demo data)](docs/images/cage-ready-en.png)
+
+<p align="center"><sub>The limits, check results and shared projects shown here are demo data.</sub></p>
+
 <details>
 <summary>Optional on-demand Git repository sharing</summary>
 

@@ -2,7 +2,10 @@
 
 ## [Unreleased]
 
-- Share a Git repository with Claude · Cage on first use when it is below a folder you trust with `t3host claude-trust`. Off by default. Blocked chats now show the reason and next step in the thread instead of only exit code 1.
+## [1.1.0] - 2026-12-25
+
+- Share a Git repository with Claude · Cage on first use when it is below a folder you trust with `t3host claude-trust`. Off by default. Delegated child sessions can now inherit their parent’s workspace, and blocked chats show the reason and next step in the thread instead of only exit code 1.
+- Enable native guest tools in Claude · Cage no-project sessions while preserving tool restrictions and approvals, keeping per-thread files on resume, and supporting temporary image previews without adding Windows shares.
 - Fix Claude · Cage image previews for unmapped absolute guest paths outside `/tmp`, including the guest home directory and no-project workspaces.
 - Fix output speed (`tok/s`) missing from the session usage capsule and details with T3 Code 0.1.17 and later, which no longer fills the database column that linked tool runs to their turn.
 
@@ -23,5 +26,6 @@ First public release of T3Host, an independent community project for T3 Code des
 - Launch through the T3Host shortcut without patching T3 Code. View diagnostics, copy a redacted report or open a local web dashboard.
 - Check for updates on demand from Settings or the CLI. T3Host verifies the release package against GitHub’s SHA-256 digest before installing offline. Updating a source installation switches its shortcuts to a private copy and leaves the checkout intact.
 
-[Unreleased]: https://github.com/chrichuang218/t3host/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/chrichuang218/t3host/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/chrichuang218/t3host/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/chrichuang218/t3host/releases/tag/v1.0.0

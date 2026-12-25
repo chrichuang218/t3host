@@ -125,6 +125,12 @@ T3 Code 负责模型切换、流式回复、审批、停止和历史交接。切
 
 </details>
 
+检查通过后，面板会显示「可以使用」。展开「共享项目」可核对 Claude 能访问的文件夹。
+
+![Claude · Cage 配置完成，显示订阅限额、安全检查结果和共享项目（演示数据）](docs/images/cage-ready-zh.png)
+
+<p align="center"><sub>演示数据。图中的额度、检查结果和共享项目均为示例。</sub></p>
+
 <details>
 <summary>按需共享 Git 仓库（可选）</summary>
 
