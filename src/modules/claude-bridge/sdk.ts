@@ -43,7 +43,7 @@ export function sdkInput(
     if (request.subtype === "initialize") {
       if (request.mcpServers || (request.sdkMcpServers && Object.keys(object(request.sdkMcpServers)).length))
         throw new CageError("protocol");
-      if (launch.mode === "chat" && (launch.cwd || launch.scratch)) {
+      if (launch.mode === "chat" && (launch.cwd || launch.scratchThreadId)) {
         // Only shared projects have a Windows workspace to translate.
         const prompt = request.appendSystemPrompt ?? "";
         if (typeof prompt !== "string") throw new CageError("protocol");
@@ -87,7 +87,7 @@ export function sdkInput(
     const input = object(reply.updatedInput);
     // Scratch has no host mapping. Only preview paths can round-trip via Windows.
     if (
-      launch.scratch &&
+      launch.scratchThreadId &&
       pathKeys.some((key) => typeof input[key] === "string" && /^(?:[a-z]:[\\/]|\\\\)/i.test(input[key]))
     )
       throw new CageError("protocol");

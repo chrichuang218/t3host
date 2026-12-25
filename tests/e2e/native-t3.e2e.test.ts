@@ -1,24 +1,25 @@
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { expect, it } from "vitest";
 import { nativeLab, waitFor } from "../helpers/native-t3";
+import { prepareDesktopTest } from "../helpers/t3-test-profile";
 
 type Run = { ordinal: number; status: string; run_id: string; provider_instance_id: string };
 
 // Uses the real installed Windows service and native drivers. All three peers
 // are fixtures. The Claude peer runs inside a loopback-only guest namespace.
 it.skipIf(process.env.T3HOST_NATIVE_E2E !== "1")(
-  "hot-adds Claude, hands off between three providers, cancels, handles approvals, fails closed and rolls back",
+  "hot-adds Claude, hands off between three providers, cancels, handles approvals, fails closed, shares on demand and rolls back",
   async () => {
-    const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "t3host native ")));
+    const profile = prepareDesktopTest();
+    const { root } = profile;
     let lab: Awaited<ReturnType<typeof nativeLab>> | undefined;
     let db: DatabaseSync | undefined;
     try {
-      lab = await nativeLab(root);
-      const { controller, threadId, settings, configure, command, project } = lab;
+      lab = await nativeLab(profile);
+      const { controller, threadId, settings, configure, command, project, host } = lab;
       db = new DatabaseSync(path.join(path.dirname(settings), "statev2.sqlite"), {
         readOnly: true,
       });
@@ -124,6 +125,34 @@ it.skipIf(process.env.T3HOST_NATIVE_E2E !== "1")(
       await waitFor("confirmed guest shutdown", () =>
         events().find((event) => event.id === latest && event.signaled),
       );
+      // A project Cage does not share yet: first the reason, then trust, then one grant.
+      fs.rmSync(path.join(controller, "blocked"));
+      fs.writeFileSync(path.join(controller, "unshared"), "hide the simulated share");
+      const opened = () => events().flatMap((event) => (event.open ? [event.open] : []));
+      const sent = messages().length;
+      const refused = await send("offline-sentinel unshared");
+      expect((await finish()).status).toBe("failed");
+      expect(
+        database
+          .prepare(
+            "SELECT payload_json AS item FROM orchestration_v2_projection_turn_items WHERE run_id=? AND payload_json LIKE '%claude-trust --add%'",
+          )
+          .get(refused.run_id),
+      ).toBeDefined();
+      expect([opened().length, messages().length]).toEqual([0, sent]);
+      const parent = path.dirname(project);
+      expect(await host("claude-trust", "--add", parent)).toMatchObject({ roots: [parent] });
+      // Trust covers Git repositories only.
+      expect(await host("claude-trust", "--test", project)).toMatchObject({ result: "blocked" });
+      fs.mkdirSync(path.join(project, ".git"));
+      fs.writeFileSync(path.join(project, ".git/HEAD"), "ref: refs/heads/main\n");
+      expect(await host("claude-trust", "--test", project)).toMatchObject({
+        result: "would-share",
+        repository: project,
+      });
+      expect(opened()).toEqual([]);
+      await turn("claude-cage");
+      expect(opened()).toEqual([{ workspace: project, add: true, activate: false }]);
       expect(
         events()
           .filter((e) => e.start === "chat")

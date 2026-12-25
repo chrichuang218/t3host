@@ -48,8 +48,8 @@ export function stopGroup(child: ChildProcess) {
   }, 80);
 }
 
-// Reuse files created by earlier turns. Only the working directory is per
-// thread. Guest tools still have the guest user's access to existing shares.
+// The owner and its shared delegates reuse files across turns. Guest tools
+// still have the guest user's access to existing shares.
 export function scratchDirectory(home: string, threadId: string) {
   const name = createHash("sha256").update(threadId).digest("hex");
   let dir = path.join(home, ".local", "share");
@@ -84,13 +84,18 @@ export async function launchClaude(start: Start, signal: AbortSignal, authorized
     throw new CageError("identity");
   const root = path.join(home, ".local/share/workbench/claude-accounts", start.profile, "config");
   const cli = path.join(home, ".local/bin/claude");
-  if (start.scratch && (start.mode !== "chat" || start.cwd !== null || !isThreadId(start.threadId)))
+  if (
+    start.scratchThreadId !== undefined &&
+    (start.mode !== "chat" ||
+      start.cwd !== null ||
+      !isThreadId(start.threadId) ||
+      !isThreadId(start.scratchThreadId))
+  )
     throw new CageError("project");
-  const cwd =
-    start.scratch && start.threadId
-      ? scratchDirectory(home, start.threadId)
-      : (start.cwd ?? path.join(home, ".local/share/t3host-cage/probe"));
-  if (!start.cwd && !start.scratch) fs.mkdirSync(cwd, { recursive: true, mode: 0o700 });
+  const cwd = start.scratchThreadId
+    ? scratchDirectory(home, start.scratchThreadId)
+    : (start.cwd ?? path.join(home, ".local/share/t3host-cage/probe"));
+  if (!start.cwd && !start.scratchThreadId) fs.mkdirSync(cwd, { recursive: true, mode: 0o700 });
   if (!path.isAbsolute(cwd) || cwd === "/" || fs.realpathSync(cwd) !== cwd || !fs.statSync(cwd).isDirectory())
     throw new CageError("project");
   if (fs.realpathSync(root) !== root) throw new CageError("identity");
@@ -108,7 +113,7 @@ export async function launchClaude(start: Start, signal: AbortSignal, authorized
     CLAUDE_CODE_ENTRYPOINT: "t3-code",
   };
   if (start.mode === "chat") {
-    if ((!start.cwd && !start.scratch) || !isThreadId(start.threadId)) throw new CageError("project");
+    if ((!start.cwd && !start.scratchThreadId) || !isThreadId(start.threadId)) throw new CageError("project");
     env.T3CODE_THREAD_ID = start.threadId;
     env.CLAUDE_CODE_TASK_LIST_ID =
       start.threadId.length <= 128 && /^[\w.-]+$/.test(start.threadId)

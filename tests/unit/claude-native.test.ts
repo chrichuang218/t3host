@@ -4,8 +4,10 @@ import { EventEmitter } from "node:events";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { PassThrough } from "node:stream";
 import { describe, expect, it, vi } from "vitest";
+import * as stateDb from "../../src/core/statedb";
 import type { AuditEntry } from "../../src/modules/claude-bridge/contract";
 import { checkGuest } from "../../src/modules/claude-bridge/diagnostic";
 import { checkProviders, eligibleAccounts, inspectCage } from "../../src/modules/claude-bridge/guard";
@@ -226,6 +228,76 @@ describe("Claude SDK and shared workspaces", () => {
   const scratch = (dir: string, resolve = same) =>
     invocation(scratchArgs(dir), dir, threadId, [], settingsFile, resolve);
 
+  it("shares guest files with verified delegates while retaining their own thread IDs", () => {
+    const child = "thread:delegated-task:command%3Amcp%3Aexample%3Adelegate-task%3A12345678";
+    const home = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "t3host-delegate-")));
+    const file = path.join(home, "statev2.sqlite");
+    const db = new DatabaseSync(file);
+    const open = stateDb.openStateDbReadOnly;
+    const lookup = vi.spyOn(stateDb, "openStateDbReadOnly").mockImplementation((name) => {
+      expect(name).toBe(path.win32.join(path.win32.dirname(settingsFile), "statev2.sqlite"));
+      return open(file);
+    });
+    try {
+      db.exec(
+        "CREATE TABLE orchestration_v2_projection_threads(thread_id TEXT PRIMARY KEY, project_id TEXT, payload_json TEXT, deleted_at TEXT);" +
+          "CREATE TABLE orchestration_v2_projection_subagents(thread_id TEXT, child_thread_id TEXT PRIMARY KEY, origin TEXT);",
+      );
+      const add = (id: string, parent?: string) => {
+        const lineage = parent ? { parentThreadId: parent, relationshipToParent: "subagent" } : {};
+        db.prepare(
+          "INSERT OR REPLACE INTO orchestration_v2_projection_threads VALUES (?, 'scratch', ?, NULL)",
+        ).run(id, JSON.stringify({ worktreePath: folder, lineage }));
+        if (parent)
+          db.prepare(
+            "INSERT OR REPLACE INTO orchestration_v2_projection_subagents VALUES (?, ?, 'app_owned')",
+          ).run(parent, id);
+      };
+      add(threadId);
+      add(child, threadId);
+      const start = (id = child, dir = folder) =>
+        invocation(scratchArgs(dir), dir, id, [], settingsFile, same);
+      fs.mkdirSync(path.join(home, ".local", "share"), { recursive: true });
+      fs.writeFileSync(path.join(scratchDirectory(home, threadId), "index.html"), "rain");
+      const opts = start();
+      expect(opts).toMatchObject({ threadId: child, scratchThreadId: threadId, cwd: null });
+      expect(
+        fs.readFileSync(path.join(scratchDirectory(home, opts.scratchThreadId!), "index.html"), "utf8"),
+      ).toBe("rain");
+      expect(JSON.stringify(opts)).not.toMatch(/Users|add-dir|attachments/);
+      const nested = child + "-nested";
+      add(nested, child);
+      expect(start(nested)).toMatchObject({ threadId: nested, scratchThreadId: threadId });
+      expect(() => start(child + "-unrelated")).toThrow("project");
+      expect(() => start(child, folder.replace("hello", "other"))).toThrow("project");
+      for (const change of [
+        "project_id='other'",
+        "deleted_at='2026-01-01'",
+        "payload_json=json_set(payload_json, '$.worktreePath', 'other')",
+        "payload_json=json_set(payload_json, '$.lineage.relationshipToParent', 'fork')",
+        "payload_json=json_set(payload_json, '$.lineage.parentThreadId', 'other')",
+      ]) {
+        db.prepare("UPDATE orchestration_v2_projection_threads SET " + change + " WHERE thread_id=?").run(
+          child,
+        );
+        expect(() => start(nested)).toThrow("project");
+        add(child, threadId);
+      }
+      add(child, nested);
+      expect(() => start()).toThrow("project");
+      add(child, threadId);
+      db.exec("UPDATE orchestration_v2_projection_subagents SET origin='provider_native'");
+      expect(() => start()).toThrow("project");
+      db.exec("DROP TABLE orchestration_v2_projection_subagents");
+      expect(() => start()).toThrow("project");
+      expect(start(threadId).scratchThreadId).toBe(threadId);
+    } finally {
+      lookup.mockRestore();
+      db.close();
+      fs.rmSync(home, { recursive: true, force: true });
+    }
+  });
+
   it("keeps native tools but strips host grants even when the scratch root is shared", () => {
     for (const name of [
       "2026-12-13-89abcdef",
@@ -235,13 +307,13 @@ describe("Claude SDK and shared workspaces", () => {
     ]) {
       const dir = scratchRoot + "\\" + name;
       const opts = scratch(dir);
-      expect(opts).toMatchObject({ mode: "chat", cwd: null, scratch: true, threadId });
+      expect(opts).toMatchObject({ mode: "chat", cwd: null, scratchThreadId: threadId, threadId });
       expect(opts.args).toEqual(launch().args);
       expect(JSON.stringify(opts)).not.toMatch(/Users|attachments|add-dir|allowedTools|hello/);
       const args = scratchArgs(dir).map((arg) => arg.replace("--session-id=", "--resume="));
       expect(
         invocation(args, dir, threadId, [{ name: scratchRoot, guest: "/c/shared" }], settingsFile, same),
-      ).toMatchObject({ scratch: true, cwd: null });
+      ).toMatchObject({ scratchThreadId: threadId, cwd: null });
     }
   });
 

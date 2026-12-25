@@ -116,12 +116,27 @@ T3 Code 负责模型切换、流式回复、审批、停止和历史交接。切
 1. 在 Cage 中启动 Debian 客机，确认账号已登录且联网检查通过。
 2. 在 T3「设置 → 智能体提供方」停用本机 Claude 和其他 Claude 实例，清除项目中的 Claude 覆盖与备用模型。保留 Codex 和 Antigravity。
 3. 回到 **Claude · Cage** 页刷新，选择账号，点击「生成启动器」和「复制全部」。在 T3「设置 → 智能体提供方」中选择本机与所有项目，添加 Claude 实例。显示名称用 **Claude · Cage**，实例 ID 填 `claude-cage`。**保存前**填入生成的可执行文件路径和配置目录，保持启动参数和环境变量为空，关闭用量访问。
-4. 回到本页刷新，点击「检查登录与额度」。它在客机内验证绑定身份并读取订阅限额，不发送聊天消息。通过后，在「无项目」或已共享项目中选择 **Claude · Cage**。两种模式都支持 Claude Code 原生工具，命令在 Linux 客机内执行。「无项目」为每个会话保留独立的客机工作目录，续聊时可继续使用其中的文件。需要逐次审查操作时选择「需审批」。
+4. 回到本页刷新，点击「检查登录与额度」。它在客机内验证绑定身份并读取订阅限额，不发送聊天消息。通过后，在「无项目」或已共享项目中选择 **Claude · Cage**。两种模式都支持 Claude Code 原生工具，命令在 Linux 客机内执行。「无项目」为每个主会话保留独立的客机工作目录。续聊或委派到同一工作目录时，可以继续使用其中的文件。需要逐次审查操作时选择「需审批」。
 
 <details>
 <summary>查看「生成启动器」界面（演示数据）</summary>
 
 ![Claude · Cage 的启动器配置步骤，等待选择 Cage 账号（隔离演示环境）](docs/images/cage-setup-zh.png)
+
+</details>
+
+<details>
+<summary>按需共享 Git 仓库（可选）</summary>
+
+默认不新增共享。更新后请重新生成并注册启动器。以下命令在已构建的 T3Host 源码目录执行。
+
+```powershell
+node bin/cli.mjs claude-trust --add "E:\Develop\github"
+node bin/cli.mjs claude-trust --test "E:\Develop\github\my-repo"
+node bin/cli.mjs claude-trust --remove "E:\Develop\github"
+```
+
+第一条授权该目录下的 Git 仓库在首次聊天或委派时按需共享。只挂载当前仓库或经 Git 双向引用验证的 T3 工作树，不挂载整个根目录。第二条仅预览。第三条撤销后续自动共享，已记住的共享需在 Cage 中手动移除。共享文件可由客机读写，所有使用该客机的会话都可能访问。独立工作树的 Git 管理目录不会自动额外挂载，客机里可以读写其中的文件，但无法运行 Git 命令，请在 Windows 侧提交。
 
 </details>
 
@@ -230,6 +245,7 @@ T3Host 在 `~/.t3host/claude-native/image-cache/` 保存工具返回的 PNG、JP
 | `t3host skills [选项]`                 | 在终端查看 Skill 统计（`--range 30d`、`--provider claude`、`--json`、`--csv` 等） |
 | `t3host web [--port N] [--no-open]`    | 在浏览器里打开统计与诊断看板，不含 Cage（仅 `127.0.0.1`）                         |
 | `t3host claude-setup [选项]`           | 准备或检查 Claude · Cage 原生提供方                                               |
+| `t3host claude-trust [选项]`           | 管理可按需共享其中 Git 仓库的可信目录                                             |
 | `t3host update [--check]`              | 手动检查或安装 GitHub Releases 最新稳定版                                         |
 
 完整选项见 `t3host --help`。

@@ -3,6 +3,10 @@ import { isSkillSource, normalizeSources, type SkillSource } from "../modules/sk
 export interface CliOptions {
   desktop: boolean;
   account: string | null;
+  /** `claude-trust` folders. */
+  addRoot: string | null;
+  removeRoot: string | null;
+  testPath: string | null;
   range: string;
   provider: string;
   trigger: string;
@@ -36,6 +40,9 @@ export function defaultCliOptions(): CliOptions {
   return {
     desktop: false,
     account: null,
+    addRoot: null,
+    removeRoot: null,
+    testPath: null,
     range: "all",
     provider: "all",
     trigger: "all",
@@ -142,6 +149,15 @@ export function parseArgs(argv: string[]): { cmd: string; opts: CliOptions; unkn
         const valueFlags: Record<string, (val: string) => void> = {
           "--account": (val) => {
             opts.account = val;
+          },
+          "--add": (val) => {
+            opts.addRoot = val;
+          },
+          "--remove": (val) => {
+            opts.removeRoot = val;
+          },
+          "--test": (val) => {
+            opts.testPath = val;
           },
           "--range": (val) => {
             opts.range = val;

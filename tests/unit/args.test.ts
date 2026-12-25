@@ -29,6 +29,19 @@ describe("parseArgs", () => {
     expect(unknown).toEqual(["--bogus"]);
   });
 
+  it("parses trusted folder changes", () => {
+    const { cmd, opts, unknown } = parseArgs(["claude-trust", "--add", "E:\\Develop"]);
+    expect([cmd, opts.addRoot, opts.removeRoot, opts.testPath]).toEqual([
+      "claude-trust",
+      "E:\\Develop",
+      null,
+      null,
+    ]);
+    expect(unknown).toEqual([]);
+    expect(parseArgs(["claude-trust", "--remove", "E:\\a"]).opts.removeRoot).toBe("E:\\a");
+    expect(parseArgs(["claude-trust", "--test", "E:\\a"]).opts.testPath).toBe("E:\\a");
+  });
+
   it("parses --source lists and flags invalid ones", () => {
     expect(parseArgs([]).opts.sources).toEqual(["personal", "plugin", "system"]);
     expect(parseArgs(["skills", "--source", "Plugin, personal"]).opts.sources).toEqual([

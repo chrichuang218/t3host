@@ -116,12 +116,27 @@ Restart T3 Code after installing Cage and open **T3Host → Claude · Cage**. Fo
 1. Start the Debian guest in Cage and verify that your account is signed in and the network checks pass.
 2. Disable local Claude and other Claude instances in T3 Settings → Agent providers. Remove Claude project overrides and the fallback model. Keep Codex and Antigravity enabled.
 3. In **Claude · Cage**, refresh, select your account and choose **Create launcher**, then **Copy all**. In **T3 Settings → Agent providers**, select this computer and all projects. Add a Claude instance named **Claude · Cage**, ID `claude-cage`. **Before saving**, fill in the executable and configuration paths. Leave launch arguments and environment overrides empty. Keep usage access off.
-4. Refresh the tab and click **Check sign-in & limits**. This verifies the bound account and reads subscription limits inside Cage without sending a chat message. Choose **Claude · Cage** in **No project** or a shared project. Both modes support native Claude Code tools and run commands inside the Linux VM. **No project** keeps a separate working directory per thread, so files remain available when you resume. Choose approval-required mode to review actions individually.
+4. Refresh the tab and click **Check sign-in & limits**. This verifies the bound account and reads subscription limits inside Cage without sending a chat message. Choose **Claude · Cage** in **No project** or a shared project. Both modes support native Claude Code tools and run commands inside the Linux VM. **No project** keeps a separate VM directory for each main thread. Its files remain available when you resume or delegate work in the same workspace. Choose approval-required mode to review actions individually.
 
 <details>
 <summary>View the launcher setup screen with demo data</summary>
 
 ![Claude · Cage setup at the account selection step before creating the launcher (isolated demo)](docs/images/cage-setup-en.png)
+
+</details>
+
+<details>
+<summary>Optional on-demand Git repository sharing</summary>
+
+Automatic grants are off by default. Regenerate and register the launcher after updating. Run these commands from a built T3Host checkout.
+
+```powershell
+node bin/cli.mjs claude-trust --add "E:\Develop\github"
+node bin/cli.mjs claude-trust --test "E:\Develop\github\my-repo"
+node bin/cli.mjs claude-trust --remove "E:\Develop\github"
+```
+
+The first command authorizes Git repositories below the folder for sharing on first use, including delegation. Cage mounts only the repository or a verified linked T3 worktree. The second command previews the decision. The third stops future automatic grants. Remove existing grants separately in Cage. Other guest sessions can access and modify shared files. Sharing a linked checkout does not mount its external Git metadata. Files remain editable in the VM, but Git commands do not work there. Commit from Windows instead.
 
 </details>
 
@@ -230,6 +245,7 @@ Click the capsule for token counts, engine hand-offs and per-model usage. Hover 
 | `t3host skills [options]`              | Skill stats in the terminal (`--range 30d`, `--provider claude`, `--json`, `--csv`, …)        |
 | `t3host web [--port N] [--no-open]`    | Stats and diagnostics in your browser, without Cage (`127.0.0.1` only)                        |
 | `t3host claude-setup [options]`        | Prepare or verify the native Claude · Cage provider                                           |
+| `t3host claude-trust [options]`        | Manage folders whose Git repositories may be shared on demand                                 |
 | `t3host update [--check]`              | Manually check for or install the latest stable GitHub release                                |
 
 See `t3host --help` for all options.

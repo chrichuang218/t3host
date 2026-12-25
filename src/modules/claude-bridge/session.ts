@@ -66,7 +66,7 @@ export async function runSession(session: Session) {
     auditExitIp = first.exitIpMasked;
     invocation = session.invocation(first);
     auditMode = invocation.mode;
-    auditProject = invocation.scratch
+    auditProject = invocation.scratchThreadId
       ? "no-project"
       : invocation.cwd
         ? sharedRootLabel(invocation.cwd, first.projects)
@@ -97,12 +97,13 @@ export async function runSession(session: Session) {
   function renew(verified: Admission) {
     const remaining = Math.min(verified.lease - Date.now(), leaseLimit);
     if (!Number.isFinite(remaining) || remaining <= 0) throw new CageError("unsafe");
-    if (
-      first.revision !== verified.revision ||
-      first.account.id !== verified.account.id ||
-      (first !== verified && invocation.cwd !== session.invocation(verified).cwd)
-    )
+    if (first.revision !== verified.revision || first.account.id !== verified.account.id)
       throw new CageError("changed");
+    if (first !== verified) {
+      const current = session.invocation(verified);
+      if (invocation.cwd !== current.cwd || invocation.scratchThreadId !== current.scratchThreadId)
+        throw new CageError("changed");
+    }
     lease = performance.now() + remaining;
     wall = Date.now() + remaining;
     return remaining;
@@ -257,7 +258,7 @@ export async function runSession(session: Session) {
         continue;
       }
       const data =
-        streaming && (invocation.cwd || invocation.scratch)
+        streaming && (invocation.cwd || invocation.scratchThreadId)
           ? await sdkOutput(line, invocation.cwd, session.cwd, images)
           : line;
       if (!authorized()) throw new CageError(issue ?? (session.signal.aborted ? "disconnected" : "unsafe"));

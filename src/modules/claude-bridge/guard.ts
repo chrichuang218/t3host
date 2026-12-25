@@ -217,7 +217,7 @@ export function extractSafety(status: unknown, proxy: unknown, now = Date.now())
 
 // Never trust a project path coming back from the renderer. Only offer existing
 // grants. Cage uses the Git Bash spelling of Windows drive paths in Debian.
-function sharedProject(raw: unknown): Project[] {
+export function sharedProject(raw: unknown): Project[] {
   if (typeof raw !== "string" || raw.length > 1024 || /\p{Cc}/u.test(raw)) return [];
   const windows = /^[a-zA-Z]:[\\/]/.test(raw);
   const guest = windows ? "/" + raw[0].toLowerCase() + raw.slice(2).replaceAll("\\", "/") : raw;
@@ -370,27 +370,37 @@ export async function readCageStatus(op: "status" | "proxy.status", signal?: Abo
 
 export async function refreshCageAccount(id: string) {
   if (!validId(id)) throw new CageError("no-account");
-  return callCage("claude-accounts.change", undefined, id);
+  return callCage("claude-accounts.change", undefined, { action: "refresh", id }, 25000);
+}
+
+// Cage mounts this folder next to the existing ones and answers once the guest
+// can read it. `add` remembers the grant. Without `activate`, Cage keeps its
+// current project and does not restart the plugins that follow it.
+export async function openCageProject(workspace: string, signal?: AbortSignal) {
+  return string(
+    (await callCage("project.open", signal, { workspace, add: true, activate: false }, 40000)).workspace,
+  );
 }
 
 async function callCage(
-  op: "status" | "proxy.status" | "claude-accounts.change",
+  op: "status" | "proxy.status" | "claude-accounts.change" | "project.open",
   signal?: AbortSignal,
-  accountId?: string,
+  input?: Record<string, unknown>,
+  timeout = 6000,
 ) {
   const { exe, config, env } = cageInstallation();
-  const command = execute(exe, ["agent", "call", op, ...(accountId ? ["--input", "-"] : [])], {
+  const command = execute(exe, ["agent", "call", op, ...(input ? ["--input", "-"] : [])], {
     env,
     signal,
     windowsHide: true,
-    timeout: accountId ? 25000 : 6000,
+    timeout,
     maxBuffer: 4 * 1024 * 1024,
     encoding: "utf8",
   });
-  if (accountId) {
+  if (input) {
     const stdin = command.child.stdin;
     stdin?.once("error", () => command.child.kill());
-    stdin?.end(JSON.stringify({ action: "refresh", id: accountId }) + "\n");
+    stdin?.end(JSON.stringify(input) + "\n");
   }
   const { stdout } = await command;
   const result = JSON.parse(stdout);

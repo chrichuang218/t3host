@@ -58,7 +58,11 @@ export interface CageSafety {
 }
 
 export class CageError extends Error {
-  constructor(readonly issue: Issue) {
+  /** `detail` is shown to the user and may name the folder they chose. */
+  constructor(
+    readonly issue: Issue,
+    readonly detail?: string,
+  ) {
     super(issue);
   }
 }
@@ -131,7 +135,8 @@ export interface Invocation {
   args: string[];
   // Only shared folders have a host ↔ guest path mapping.
   cwd: string | null;
-  scratch?: true;
+  // Owner of the guest working directory. Delegates keep their own threadId.
+  scratchThreadId?: string;
   threadId?: string;
 }
 export interface Start extends Invocation {

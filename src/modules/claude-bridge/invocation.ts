@@ -1,10 +1,12 @@
 import fs from "node:fs";
 import path from "node:path";
+import { openStateDbReadOnly } from "../../core/statedb";
 import { CageError, type Invocation, isThreadId, type Json, object, type Project } from "./contract";
 
 const win = path.win32;
+const delegatedPrefix = "thread:delegated-task:";
 
-function windowsPath(file: string) {
+export function windowsPath(file: string) {
   return (
     /^[A-Za-z]:[\\/]/.test(file) &&
     !/[\p{Cc}:]/u.test(file.slice(2)) &&
@@ -15,19 +17,61 @@ function windowsPath(file: string) {
   );
 }
 
-function directoryPath(file: string) {
+export function directoryPath(file: string) {
   const stat = fs.lstatSync(file);
   if (!stat.isDirectory() || stat.isSymbolicLink()) throw new CageError("project");
   return fs.realpathSync.native(file);
 }
 
-function requireCanonical(file: string, realPath: (file: string) => string) {
+export function requireCanonical(file: string, realPath: (file: string) => string) {
   try {
     if (win.relative(realPath(file), file) === "") return;
   } catch {
     // A missing or unreadable path cannot establish a grant.
   }
   throw new CageError("project");
+}
+
+// T3 gives shared delegates the parent's worktree but a distinct SDK thread ID.
+// Follow only app-owned delegation edges in the pinned desktop's state snapshot.
+function delegatedOwner(state: string, cwd: string, threadId: string) {
+  try {
+    const db = openStateDbReadOnly(win.join(state, "statev2.sqlite"));
+    try {
+      db.exec("BEGIN");
+      const parent = db.prepare(`
+        SELECT p.thread_id AS owner, json_extract(c.payload_json, '$.worktreePath') AS folder
+        FROM orchestration_v2_projection_threads c
+        JOIN orchestration_v2_projection_subagents s ON s.child_thread_id = c.thread_id
+        JOIN orchestration_v2_projection_threads p ON p.thread_id = s.thread_id
+        WHERE c.thread_id = ? AND s.origin = 'app_owned'
+          AND c.deleted_at IS NULL AND p.deleted_at IS NULL AND c.project_id = p.project_id
+          AND json_extract(c.payload_json, '$.lineage.relationshipToParent') = 'subagent'
+          AND json_extract(c.payload_json, '$.lineage.parentThreadId') = p.thread_id
+          AND json_extract(c.payload_json, '$.worktreePath') = json_extract(p.payload_json, '$.worktreePath')
+      `);
+      const seen = new Set<string>();
+      let id = threadId;
+      while (id.startsWith(delegatedPrefix)) {
+        if (seen.has(id)) throw new CageError("project");
+        seen.add(id);
+        const row = parent.get(id);
+        if (
+          !isThreadId(row?.owner) ||
+          typeof row.folder !== "string" ||
+          row.folder.toLowerCase() !== cwd.toLowerCase()
+        )
+          throw new CageError("project");
+        id = row.owner;
+      }
+      return id;
+    } finally {
+      db.close();
+    }
+  } catch {
+    // An unavailable or incompatible projection cannot grant a different thread's directory.
+    throw new CageError("project");
+  }
 }
 
 // ManagedProjectFolders.folderForThread uses the ISO date, up to five words,
@@ -43,7 +87,14 @@ function scratchFolder(cwd: string, settings: string, threadId: string, realPath
   const root = win.join(win.dirname(state), "scratch");
   const folder = win.relative(root, cwd);
   if (folder === ".." || folder.startsWith("..\\") || win.isAbsolute(folder)) return false;
-  const id = threadId.toLowerCase().replace(/[^a-z0-9]/g, "");
+  requireCanonical(root, realPath);
+  requireCanonical(cwd, realPath);
+  let owner = threadId;
+  if (threadId.startsWith(delegatedPrefix)) {
+    requireCanonical(state, realPath);
+    owner = delegatedOwner(state, cwd, threadId);
+  }
+  const id = owner.toLowerCase().replace(/[^a-z0-9]/g, "");
   const date = folder.slice(0, 10);
   const timestamp = Date.parse(date);
   const tail = folder.slice(11);
@@ -62,9 +113,7 @@ function scratchFolder(cwd: string, settings: string, threadId: string, realPath
     })
   )
     throw new CageError("project");
-  requireCanonical(root, realPath);
-  requireCanonical(cwd, realPath);
-  return true;
+  return owner;
 }
 
 // Match a real path and the spelling supplied to T3 against the SAME share.
@@ -239,6 +288,6 @@ export function invocation(
   // Only chats inherit the verified guest account's settings. Never load
   // project or local settings from a Windows share.
   out.push("--setting-sources=user");
-  if (scratch) return { mode: "chat", args: out, cwd: null, scratch: true, threadId };
+  if (scratch) return { mode: "chat", args: out, cwd: null, scratchThreadId: scratch, threadId };
   return { mode: "chat", args: out, cwd: sharedCwd(cwd, projects, realPath), threadId };
 }

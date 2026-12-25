@@ -13,7 +13,7 @@ import { cageInstallation } from "../../src/modules/claude-bridge/guard";
 import { buildLauncher } from "../../src/modules/claude-bridge/install";
 import { cageFixture } from "./claude-bridge";
 import { isolatedPrograms } from "./claude-guest";
-import { disabledTestProviders, testEnvironment } from "./t3-test-profile";
+import { disabledTestProviders, type prepareDesktopTest } from "./t3-test-profile";
 
 const exec = promisify(execFile);
 const save = (file: string, obj: unknown) => fs.writeFileSync(file, JSON.stringify(obj), { flag: "wx" });
@@ -31,14 +31,12 @@ export async function waitFor<T>(
   throw Error("Timed out waiting for " + description);
 }
 
-export async function nativeLab(root: string) {
+export async function nativeLab({ root, home, settings, env }: ReturnType<typeof prepareDesktopTest>) {
   const exe = findT3CodeExecutable();
   if (!exe || process.platform !== "win32") throw Error("Needs Windows T3 Desktop");
   const t3 = path.join(path.dirname(exe), "resources/server.asar/apps/server/dist/bin.mjs");
-  const home = path.join(root, ".t3");
-  const project = path.join(root, "demo project");
-  const settings = path.join(home, "userdata/settings.json");
-  const env = testEnvironment(root);
+  // Below its own folder, because the home folder itself can never be trusted.
+  const project = path.join(root, "code", "demo project");
   const controller = path.join(root, "AppData/Local/Programs/Cage/resources");
   const fakeConfig = path.join(root, ".claude-cage");
   for (const folder of [project, path.dirname(settings), controller, fakeConfig])
@@ -76,34 +74,38 @@ export async function nativeLab(root: string) {
       config: { binaryPath, ...(driver === "codex" ? { homePath: dir, setupMode: "existing" } : {}) },
     };
   }
-  save(settings, {
-    environmentName: "T3Host test",
-    enableProviderUpdateChecks: false,
-    providerHealthRefreshInterval: 0,
-    defaultRuntimeMode: "approval-required",
-    defaultModelSelection: { instanceId: "codex", model: "gpt-5.4" },
-    fallbackModelSelection: null,
-    providerInstances: providers,
-  });
+  fs.writeFileSync(
+    settings,
+    JSON.stringify({
+      environmentName: "T3Host test",
+      enableProviderUpdateChecks: false,
+      providerHealthRefreshInterval: 0,
+      defaultRuntimeMode: "approval-required",
+      defaultModelSelection: { instanceId: "codex", model: "gpt-5.4" },
+      fallbackModelSelection: null,
+      providerInstances: providers,
+    }),
+  );
   const fixture = cageFixture();
   fixture.status.projects = [project];
   save(path.join(fakeConfig, "claude-accounts.json"), fixture.registry);
   fake(controller, "cage.exe", "controller.cjs");
-  const setup = await exec(
-    process.execPath,
-    [
-      "--no-warnings",
-      path.resolve("bin/cli.mjs"),
-      "claude-setup",
-      "--account",
-      "01",
-      "--data-dir",
-      path.join(root, ".t3host"),
-      "--json",
-    ],
-    { env, windowsHide: true, timeout: 35000 },
-  );
-  const { provider, instanceId } = JSON.parse(setup.stdout);
+  const host = async (...args: string[]) => {
+    const { stdout } = await exec(
+      process.execPath,
+      [
+        "--no-warnings",
+        path.resolve("bin/cli.mjs"),
+        ...args,
+        "--data-dir",
+        path.join(root, ".t3host"),
+        "--json",
+      ],
+      { env, windowsHide: true, timeout: 35000 },
+    );
+    return JSON.parse(stdout);
+  };
+  const { provider, instanceId } = await host("claude-setup", "--account", "01");
   const installed = path.dirname(provider.config.binaryPath);
   if (!installed.startsWith(root + path.sep) || instanceId !== "claude-cage")
     throw Error("Unexpected test setup path");
@@ -233,6 +235,7 @@ export async function nativeLab(root: string) {
       configure,
       command,
       refreshClaude,
+      host,
       close,
     };
   } catch (error) {

@@ -100,7 +100,7 @@ it.each([false, true])("caches split Read results before display (scratch=%s)", 
     invocation: () => ({
       mode: "chat",
       cwd: scratch ? null : guest,
-      scratch: scratch || undefined,
+      scratchThreadId: scratch ? "thread:demo" : undefined,
       threadId: "thread:demo",
       args: [],
     }),
@@ -262,7 +262,9 @@ it("instructs both chat modes to Read before embedding guest images", () => {
   expect(prompt).toContain("Read");
   expect(prompt).toContain("![description](</tmp/");
   expect(sdkInput(init, { mode: "probe", cwd: null, args: [] }, host).input).toBe(init);
-  expect(sdkInput(init, { mode: "chat", cwd: null, scratch: true, args: [] }, host).input).toContain("/tmp/");
+  expect(
+    sdkInput(init, { mode: "chat", cwd: null, scratchThreadId: "scratch", args: [] }, host).input,
+  ).toContain("/tmp/");
 });
 
 it("leaves other paths, tools, commands, and text alone", async () => {

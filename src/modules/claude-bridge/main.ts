@@ -4,10 +4,12 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { AUDIT_FILENAME, createAuditWriter } from "./audit";
+import { answerBlocked, blockedText, isChatLaunch } from "./blocked";
 import { CageError, type Pin } from "./contract";
-import { cageInstallation, readAdmission } from "./guard";
+import { cageInstallation, openCageProject, readAdmission } from "./guard";
 import { invocation } from "./invocation";
 import { runSession } from "./session";
+import { openFailure, prepareProject, sharePolicy } from "./share";
 
 const signal = new AbortController();
 const owner = process.ppid;
@@ -26,14 +28,17 @@ process.stdin.on("error", () => signal.abort());
 
 const nativeDir = path.dirname(__dirname);
 const audit = createAuditWriter(path.join(nativeDir, AUDIT_FILENAME));
+const args = process.argv.slice(2);
+const cwd = process.cwd();
+const threadId = process.env.T3CODE_THREAD_ID;
 let sessionEntered = false;
+let prepared = false;
 
 async function main() {
   const root = __dirname;
   const pin: Pin = JSON.parse(fs.readFileSync(path.join(root, "profile.json"), "utf8"));
   const { exe, env } = cageInstallation();
   const program = fs.readFileSync(path.join(root, "claude-guest.cjs"), "utf8");
-  const cwd = process.cwd();
   sessionEntered = true;
   await runSession({
     input: process.stdin,
@@ -41,9 +46,27 @@ async function main() {
     cwd,
     imageCacheDir: path.join(nativeDir, "image-cache"),
     signal: signal.signal,
-    inspect: (abort) => readAdmission(pin, root, abort),
-    invocation: (state) =>
-      invocation(process.argv.slice(2), cwd, process.env.T3CODE_THREAD_ID, state.projects, pin.settings),
+    inspect: async (abort) => {
+      const inspect = () => readAdmission(pin, root, abort);
+      const state = await inspect();
+      // Renewals only verify. A share the user removes mid-session stays removed.
+      if (prepared) return state;
+      prepared = true;
+      return prepareProject(state, {
+        args,
+        cwd,
+        threadId,
+        settings: pin.settings,
+        policy: () => sharePolicy(nativeDir, pin.settings),
+        inspect,
+        open: (repository) =>
+          openCageProject(repository, abort).catch((error) => {
+            throw openFailure(repository, error);
+          }),
+        signal: abort,
+      });
+    },
+    invocation: (state) => invocation(args, cwd, threadId, state.projects, pin.settings),
     launch: () =>
       spawn(exe, ["run", "--workdir", "/tmp", "/usr/bin/node", "--no-warnings", "-e", program], {
         env,
@@ -55,8 +78,9 @@ async function main() {
 }
 
 main()
-  .catch((error) => {
-    const issue = error instanceof CageError ? error.issue : "unavailable";
+  .catch(async (error) => {
+    const failure = error instanceof CageError ? error : new CageError("unavailable");
+    const { issue } = failure;
     if (!sessionEntered) audit.record({ at: Date.now(), outcome: "blocked", mode: "unknown", issue });
     process.stderr.write(
       "T3Host Claude Cage [" +
@@ -64,6 +88,12 @@ main()
         "]: could not continue in the verified VM. Check Cage and the shared project. No local fallback.\n",
     );
     process.exitCode = 1;
+    // Once the guest has read the prompt, only its own messages may answer it.
+    if (signal.signal.aborted || process.stdin.readableDidRead || !isChatLaunch(args, threadId)) return;
+    AbortSignal.any([signal.signal, AbortSignal.timeout(60_000)]).addEventListener("abort", () =>
+      process.stdin.destroy(),
+    );
+    await answerBlocked(process.stdin, process.stdout, args, cwd, blockedText(failure)).catch(() => {});
   })
   .finally(async () => {
     clearInterval(watch);

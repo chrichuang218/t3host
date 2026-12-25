@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Share a Git repository with Claude · Cage on first use when it is below a folder you trust with `t3host claude-trust`. Off by default. Blocked chats now show the reason and next step in the thread instead of only exit code 1.
 - Fix Claude · Cage image previews for unmapped absolute guest paths outside `/tmp`, including the guest home directory and no-project workspaces.
 - Fix output speed (`tok/s`) missing from the session usage capsule and details with T3 Code 0.1.17 and later, which no longer fills the database column that linked tool runs to their turn.
 

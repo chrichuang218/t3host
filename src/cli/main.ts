@@ -13,7 +13,9 @@ import { performSetup, readInstallInfo } from "../host/install";
 import { readT3Version } from "../host/t3app";
 import { formatUpdateResult, runUpdate } from "../host/update";
 import { recordUpdateJob } from "../host/update-job";
+import { CageError } from "../modules/claude-bridge/contract";
 import { installBridge } from "../modules/claude-bridge/install";
+import { changeTrustedRoots, previewShare } from "../modules/claude-bridge/share";
 import { reportToCsv } from "../modules/skill-stats/backend/csv";
 import { syncAndBuildReport } from "../modules/skill-stats/backend/service";
 import { VERSION } from "../version";
@@ -34,6 +36,8 @@ Usage:
   t3host skills [options]            Skill usage in the terminal (alias: report)
   t3host web [--port N] [--no-open]  Stats and diagnostics in your browser (127.0.0.1 only)
   t3host claude-setup [--account N]  Prepare a Windows Claude Cage provider (--check to verify)
+  t3host claude-trust [--add DIR | --remove DIR | --test DIR]
+                                     Folders whose Git repositories Cage may share on first use
   t3host update [--check] [--json]   Check for or install the latest GitHub release (via gh)
 
 Setup options:
@@ -158,6 +162,36 @@ export async function main(argv: string[]): Promise<void> {
               ),
         );
       console.log(JSON.stringify(result, null, 2));
+      return;
+    }
+    case "claude-trust": {
+      const { addRoot: add, removeRoot: remove, testPath: test } = opts;
+      if (unknown.length || opts.extraArgs.length || [add, remove, test].filter((v) => v !== null).length > 1)
+        throw new Error("Usage: t3host claude-trust [--add DIR | --remove DIR | --test DIR] [--json]");
+      if (process.platform !== "win32")
+        throw new Error(tr("Claude · Cage 仅支持 Windows。", "Claude · Cage requires Windows."));
+      try {
+        const result = test
+          ? await previewShare(dataDir, path.resolve(test))
+          : changeTrustedRoots(dataDir, { add, remove });
+        if (opts.format !== "json" && add)
+          console.log(
+            tr(
+              "已信任。Claude · Cage 首次在其中的 Git 仓库对话时，只共享该仓库。需使用本版本生成的启动器。",
+              "Trusted. The first Claude · Cage chat in a Git repository below it shares that repository only. This needs a launcher created by this version.",
+            ),
+          );
+        if (opts.format !== "json" && remove)
+          console.log(
+            tr(
+              "已移除。之前共享的仓库仍保留在 Cage 中，可在那里移除。",
+              "Removed. Repositories already shared stay in Cage until you remove them there.",
+            ),
+          );
+        console.log(JSON.stringify(result, null, 2));
+      } catch (error) {
+        throw error instanceof CageError ? new Error(error.detail ?? error.issue) : error;
+      }
       return;
     }
     case "launch": {
