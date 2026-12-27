@@ -114,8 +114,8 @@ function Registration({ paths }: { paths: NonNullable<CageStatus["paths"]> }) {
       await navigator.clipboard.writeText(fields.map(([name, value]) => name + "\t" + value).join("\r\n"));
       toast.show(
         t(
-          "已复制四项，可先粘贴到记事本，再打开 T3 设置。",
-          "Copied all four fields. Paste into Notepad before opening T3 settings.",
+          "已复制四项，可先粘贴到文本编辑器，再打开 T3 设置。",
+          "Copied all four fields. Paste them into a text editor before opening T3 settings.",
         ),
       );
     } catch {
@@ -329,8 +329,8 @@ function ProjectList({ names }: { names?: string[] }) {
       ) : null}
       <p>
         {t(
-          "「无项目」为每个会话保留独立的客机目录。两种模式都能按权限访问 Cage 已共享的文件夹，修改会写回 Windows。不同工作树需分别共享。",
-          "No project keeps a separate VM folder for each thread. In either mode, tools can access existing Cage shares with the selected permissions. Edits affect Windows files. Share each worktree separately.",
+          "「无项目」为每个主会话保留独立的客机目录。同一工作区的委派任务共用这个目录。修改共享文件会直接写回本机原文件。不同工作树需分别共享。",
+          "In “No project”, each main thread has its own VM folder. Delegated tasks in the same workspace use that folder too. Edits to shared files change the originals on this computer. Share each worktree separately.",
         )}
       </p>
     </div>

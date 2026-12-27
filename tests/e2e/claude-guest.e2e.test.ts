@@ -69,7 +69,7 @@ it.skipIf(process.env.T3HOST_CAGE_E2E !== "1")(
         }),
       ]);
       expect(received).not.toContain("testing-only");
-      expect(received).toContain("Windows MCP servers are unavailable");
+      expect(received).toContain("Host MCP servers are unavailable");
       send({ type: "user", message: { role: "user", content: "hold-for-stop" } });
       fixture.proxy.revision = "changed";
       expect(await outcome).toMatchObject({ issue: "changed" });

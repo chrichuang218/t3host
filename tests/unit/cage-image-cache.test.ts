@@ -91,7 +91,7 @@ it.each([false, true])("caches split Read results before display (scratch=%s)", 
     }
   });
   await runSession({
-    cwd: host,
+    cwd: host + "\\src",
     imageCacheDir: dir,
     input: new PassThrough().end(),
     output,
@@ -99,7 +99,7 @@ it.each([false, true])("caches split Read results before display (scratch=%s)", 
     inspect: async () => fixture.inspect(),
     invocation: () => ({
       mode: "chat",
-      cwd: scratch ? null : guest,
+      cwd: scratch ? null : guest + "/src",
       scratchThreadId: scratch ? "thread:demo" : undefined,
       threadId: "thread:demo",
       args: [],

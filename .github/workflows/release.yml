@@ -33,7 +33,8 @@ jobs:
             const files = require('./pack.json')[0].files.map((f) => f.path);
             const docs = require('./package.json').files.filter((f) => f.startsWith('docs/'));
             const need = [...docs, 'bin/cli.mjs', 'dist/cli.mjs', 'dist/renderer-boot.js', 'dist/renderer-app.js',
-              'dist/sync-worker.mjs', 'dist/t3host.ico', 'dist/t3host.icns', 'dist/t3host.png',
+              'dist/sync-worker.mjs', 'dist/claude-bridge.cjs', 'dist/claude-guest.cjs',
+              'dist/claude-launcher.cs', 'dist/claude-launcher.sh', 'dist/t3host.ico', 'dist/t3host.icns', 'dist/t3host.png',
               'dist/THIRD_PARTY_LICENSES.txt', 'NOTICE', 'LICENSE', 'README.md', 'SECURITY.md'];
             const missing = need.filter((f) => !files.includes(f));
             if (missing.length) { console.error('missing from package:', missing); process.exit(1); }

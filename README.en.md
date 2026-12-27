@@ -10,7 +10,7 @@
   <a href="#cage"><strong>Set up Cage</strong></a> · <a href="#install">Install</a> · <a href="#features">Stats</a> · <a href="#privacy">Privacy</a> · <a href="#commands">CLI</a> · <a href="README.md">中文</a>
 </p>
 
-<p align="center"><code>Claude · Cage on Windows (experimental)</code><br><sub>Skill stats and thread usage on Windows, macOS and Linux</sub></p>
+<p align="center"><code>Claude · Cage on Windows and macOS (experimental)</code><br><sub>Skill stats and thread usage on Windows, macOS and Linux</sub></p>
 
 > T3Host is a community project unaffiliated with T3 Tools Inc. or Anthropic. See the [trademark notice](NOTICE).
 
@@ -25,13 +25,15 @@ https://github.com/user-attachments/assets/778216ff-bb74-4193-ba6e-93d3f7100a19
 
 <p align="center"><sub>Example workflow. You switch models in T3 Code. T3 Code passes along the history and may trim long threads to fit the context budget.</sub></p>
 
-- **Work on the same files.** Share a project folder with Cage so Claude Code can read and edit it. Switch back to Codex on Windows to review the changes and run local tests.
-- **Keep Claude Code in the VM.** T3Host checks the account, shared folder and Cage network route at launch and throughout the session. A failed check ends the bridge session. T3Host never falls back to Windows Claude or retries on another route.
+- **Work on the same files.** Share a project folder with Cage so Claude Code can read and edit it. Switch back to Codex on your computer to review the changes and run local tests.
+- **Keep Claude Code in the VM.** T3Host checks the account, shared folder and Cage network route at launch and throughout the session. A failed check ends the bridge session. T3Host never falls back to Claude on your computer or retries on another route.
 - **No Cage?** Check [tokens and estimated cost by model](#session-usage-capsule) or compare [skill usage across engines](#skill-stats). Stats stay local, with zero telemetry and no changes to T3 Code’s installation.
 
 ## Install
 
 You'll need the official [T3 Code desktop app](https://github.com/pingdotgg/t3code) and **Node.js 22.13+**. See the [additional requirements for Claude · Cage](#cage). You can skip Cage setup if you only want stats and usage.
+
+> **For Claude · Cage on macOS**, follow **Install from source** below. The v1.1.0 release includes Claude · Cage for Windows only.
 
 Sign in to [GitHub CLI](https://cli.github.com/) with `gh auth login`, then run these commands in an empty folder. Alternatively, download the [latest release](https://github.com/chrichuang218/t3host/releases/latest) manually or expand **Install from source** below.
 
@@ -89,7 +91,7 @@ The shortcuts initially run T3Host from this checkout. [Updating](#updating) swi
 
 <a name="cage"></a>
 
-## Claude · Cage (Windows, experimental)
+## Claude · Cage (Windows and macOS, experimental)
 
 [Claude Cage](https://github.com/Lee-xeo/Claude-Cage) manages a local Debian VM. T3Host creates a dedicated launcher so you can register Claude Code from that VM as a native T3 Code provider. You don't need a second T3 server in the guest.
 
@@ -100,20 +102,22 @@ Imagine adding keyboard navigation to a search box. Pick each model in the same 
 | Pick a model                           | Example prompt                                                                                                                                 |
 | -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Claude · Cage**                      | Read the search component. Plan how the arrow keys select a result, Enter opens it and Esc dismisses the list. Flag edge cases before editing. |
-| **Codex**                              | Implement that plan, run the tests on Windows and list any cases the tests missed.                                                             |
+| **Codex**                              | Implement that plan, run the tests locally and list any cases the tests missed.                                                                |
 | **Gemini** (via Antigravity, optional) | Review the diff against the plan. Could pressing Enter to confirm text in a Chinese input method accidentally open a result?                   |
 
 T3 Code handles model switching, streaming, approvals, stopping and history hand-offs. Switching to Claude may send messages from other providers to Claude. Existing guest threads stay in their original environment. Click the [usage capsule](#session-usage-capsule) to see how much each model used.
 
 ### Before you start
 
-- **Install [T3Host](#install) and [Cage for Windows](https://github.com/Lee-xeo/Claude-Cage/blob/main/docs/windows.md)** (full version, guide in Chinese). Use a local Debian VM with Node.js 22+ in the guest. Windows needs .NET Framework 4.x and T3's default data directory.
-- **Check the program folder.** T3Host only looks for `%LOCALAPPDATA%\Programs\Cage\resources\cage.exe`. If the file isn't there, the Claude · Cage tab won't appear. If the installer suggests `D:\Cage`, run `Join-Path $env:LOCALAPPDATA 'Programs\Cage'` in PowerShell and enter the full path it prints. You can store the VM data elsewhere.
-- **Prepare your account and project.** Sign in to a managed Claude account inside Cage using the environment's network. Dedicated per-account routes are unsupported. Choose **No project** to work in the VM. To start in a Windows project folder, share it in Cage first.
+- **Install [T3Host](#install) and the full version of Cage** for [Windows](https://github.com/Lee-xeo/Claude-Cage/blob/main/docs/windows.md) or [macOS 14+](https://github.com/Lee-xeo/Claude-Cage/blob/main/docs/getting-started.md) (guides in Chinese). Use a local Debian VM with Node.js 22+ in the guest and T3's default data directory. Windows also needs .NET Framework 4.x.
+- **Check the program folder.** T3Host only looks for Cage in the places below. If it isn't there, the Claude · Cage tab won't appear. You can store the VM data elsewhere.
+  - Windows: `%LOCALAPPDATA%\Programs\Cage\resources\cage.exe`. If the installer suggests `D:\Cage`, run `Join-Path $env:LOCALAPPDATA 'Programs\Cage'` in PowerShell and enter the full path it prints.
+  - macOS: `/Applications/Cage.app` or `~/Applications/Cage.app`.
+- **Prepare your account and project.** Sign in to a managed Claude account inside Cage using the environment's network. Dedicated per-account routes are unsupported. Choose **No project** to work in the VM. To start in a project folder on your computer, share it in Cage first.
 
 Restart T3 Code after installing Cage and open **T3Host → Claude · Cage**. Follow the steps below to disable local Claude, create the launcher and register the provider. The standalone web dashboard has no Cage controls.
 
-> **Review guest settings and shares first.** In both modes, tools can access existing Cage shares subject to permissions. Edits affect the original Windows files. Both modes load the bound account's Claude Code user settings inside the VM, including language, plugins and hooks. Account hooks can run commands and read or write memory. Chats exclude project and local settings from shared folders.
+> **Review guest settings and shares first.** In both modes, tools can access existing Cage shares subject to permissions. Edits change the original files on your computer. Both modes load the bound account's Claude Code user settings inside the VM, including language, plugins and hooks. Account hooks can run commands and read or write memory. Chats exclude project and local settings from shared folders.
 
 ### Setup
 
@@ -146,7 +150,9 @@ node bin/cli.mjs claude-trust --test "E:\Develop\github\my-repo"
 node bin/cli.mjs claude-trust --remove "E:\Develop\github"
 ```
 
-The first command authorizes Git repositories below the folder for sharing on first use, including delegation. Cage mounts only the repository or a verified linked T3 worktree. The second command previews the decision. The third stops future automatic grants. Remove existing grants separately in Cage. Other guest sessions can access and modify shared files. Sharing a linked checkout does not mount its external Git metadata. Files remain editable in the VM, but Git commands do not work there. Commit from Windows instead.
+On macOS, use a local folder, for example `node bin/cli.mjs claude-trust --add ~/code`. Use the repository's real path for the first automatic share. Once the project is shared in Cage, you can also open it through a symlink.
+
+The first command authorizes Git repositories below the folder for sharing on first use, including delegation. Cage mounts only the repository or a verified linked T3 worktree. The second command previews the decision. The third stops future automatic grants. Remove existing grants separately in Cage. Other guest sessions can access and modify shared files. Sharing a linked checkout does not mount its external Git metadata. Files remain editable in the VM, but Git commands do not work there. Commit from your computer instead.
 
 </details>
 
@@ -165,17 +171,17 @@ Refresh and `t3host claude-setup --account 01 --check` only check configuration 
 
 ### Limitations
 
-T3 can trim long histories when transferring context between providers. Windows MCP servers and host-only attachment paths are unavailable in the VM. Edits to shared files are written back to Windows. Authorize each additional worktree in Cage. A failed account, shared-path or network check ends the current bridge session. Once the issue is resolved, refresh the provider and retry manually.
+T3 can trim long histories when transferring context between providers. MCP servers and attachment paths that only exist on your computer are unavailable in the VM. Edits to shared files change the originals. Authorize each additional worktree in Cage. A failed account, shared-path or network check ends the current bridge session. Once the issue is resolved, refresh the provider and retry manually.
 
 ### Guest image previews
 
-Images in the shared project use their mapped Windows paths. For unmapped guest images, such as `/home/user/shot.png` or `/tmp/shot.png`, T3 shows a preview in tool history and replies when Claude uses `Read` with the absolute path. This also works without a project and requires no extra folder shares. Embedded images use the copy read in that turn. For a link or standalone path, T3Host adds the preview at the end of the reply.
+T3 opens images in the shared project from the original files. For unmapped guest images, such as `/home/user/shot.png` or `/tmp/shot.png`, T3 shows a preview in tool history and replies when Claude uses `Read` with the absolute path. This also works without a project and requires no extra folder shares. Embedded images use the copy read in that turn. For a link or standalone path, T3Host adds the preview at the end of the reply.
 
 T3Host caches PNG, JPEG, GIF and WebP previews (up to 10 MiB each) in `~/.t3host/claude-native/image-cache/`. The cache survives restarts and evicts the oldest images first above 2 GiB. Evicted previews disappear from history. Save the image in a shared project if you need the original or the tool returns no image data. Upgrading does not backfill earlier reads.
 
 ### Upgrading and disabling the provider
 
-After an upgrade, regenerate the launcher if prompted and replace both paths in the same `claude-cage` instance. To turn it off, switch to a different provider and disable or remove `claude-cage` in T3. Detaching T3Host’s UI alone leaves the provider installed. See [isolation boundaries](SECURITY.md#7-native-claude-cage-provider).
+After an upgrade, regenerate the launcher if prompted and replace both paths in the same `claude-cage` instance. On macOS, also regenerate it after removing the Node.js that created it. Homebrew upgrades of Node.js need no change. To turn it off, switch to a different provider and disable or remove `claude-cage` in T3. Detaching T3Host’s UI alone leaves the provider installed. See [isolation boundaries](SECURITY.md#7-native-claude-cage-provider).
 
 </details>
 

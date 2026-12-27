@@ -6,10 +6,10 @@ Thanks for helping. Bug reports, fixes and UI polish are all welcome. For larger
 
 Every change must keep these properties. Pull requests that break one will not be merged:
 
-1. **Never patch T3 Code.** Leave `app.asar`, binaries and application data files intact. Mount UI over loopback CDP. The optional Claude provider uses T3's native binary-path setting and a separate Windows launcher.
+1. **Never patch T3 Code.** Leave `app.asar`, binaries and application data files intact. Mount UI over loopback CDP. The optional Claude provider uses T3's native binary-path setting and a separate launcher.
 2. **No third-party extension host.** T3Host does not depend on unofficial loaders or extension runtimes.
 3. **Read-only data.** `statev2.sqlite` is opened read-only. T3Host writes only under `~/.t3host`.
-4. **Zero telemetry.** External package access is limited to user-initiated updates. Keep Claude execution and authentication in Cage, with no Windows fallback or forwarding of host MCP credentials.
+4. **Zero telemetry.** External package access is limited to user-initiated updates. Keep Claude execution and authentication in Cage, with no fallback to Claude on the host or forwarding of host MCP credentials.
 5. **Zero runtime dependencies.** `package.json` has no `dependencies`. Browser libraries are bundled into `dist/` at build time, and the CLI uses Node built-ins only.
 6. **Cross-platform.** Windows, macOS and Linux must keep working. Never force-kill T3 Code.
 7. **Isolation.** Renderer code runs only in the private `t3host` world. Nothing is exposed to the page's main world.
@@ -37,7 +37,9 @@ Useful scripts:
 
 E2E tests look for Chrome or Chromium in the usual places. Set `T3HOST_E2E_CHROME=/path/to/chrome` to choose a browser, or `T3HOST_E2E=0` to skip them.
 
-For the opt-in native bridge tests, build first and set `T3HOST_CAGE_E2E=1` and `T3HOST_NATIVE_E2E=1` on Windows with T3 Desktop 0.1.15 and a running Cage VM. Run `npm run test:e2e -- --no-file-parallelism`. The tests use a disposable T3 home, simulated model peers, and a guest namespace with only loopback. They do not use your model accounts or change your proxy.
+`tests/e2e/mac-cage.e2e.test.ts` covers the macOS provider up to the VM boundary, on macOS and Linux.
+
+For the opt-in native bridge tests, build first and set `T3HOST_CAGE_E2E=1` and `T3HOST_NATIVE_E2E=1` on Windows or macOS with T3 Desktop and a running Cage VM. The fixtures follow T3 0.1.18. In a terminal inside a Cage VM, `T3HOST_NATIVE_E2E=1` runs the macOS provider against a standalone T3 server named by `T3HOST_E2E_T3=/path/to/t3`. Run `npm run test:e2e -- --no-file-parallelism`. The tests use a disposable T3 home, simulated model peers, and a guest namespace with only loopback. They do not use your model accounts or change your proxy.
 
 ## Project layout
 

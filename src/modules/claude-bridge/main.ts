@@ -7,6 +7,7 @@ import { AUDIT_FILENAME, createAuditWriter } from "./audit";
 import { answerBlocked, blockedText, isChatLaunch } from "./blocked";
 import { CageError, type Pin } from "./contract";
 import { cageInstallation, openCageProject, readAdmission } from "./guard";
+import { physical } from "./host-path";
 import { invocation } from "./invocation";
 import { runSession } from "./session";
 import { openFailure, prepareProject, sharePolicy } from "./share";
@@ -29,7 +30,7 @@ process.stdin.on("error", () => signal.abort());
 const nativeDir = path.dirname(__dirname);
 const audit = createAuditWriter(path.join(nativeDir, AUDIT_FILENAME));
 const args = process.argv.slice(2);
-const cwd = process.cwd();
+const cwd = physical(process.cwd());
 const threadId = process.env.T3CODE_THREAD_ID;
 let sessionEntered = false;
 let prepared = false;
@@ -37,6 +38,7 @@ let prepared = false;
 async function main() {
   const root = __dirname;
   const pin: Pin = JSON.parse(fs.readFileSync(path.join(root, "profile.json"), "utf8"));
+  const settings = path.join(physical(path.dirname(pin.settings)), path.basename(pin.settings));
   const { exe, env } = cageInstallation();
   const program = fs.readFileSync(path.join(root, "claude-guest.cjs"), "utf8");
   sessionEntered = true;
@@ -56,7 +58,7 @@ async function main() {
         args,
         cwd,
         threadId,
-        settings: pin.settings,
+        settings,
         policy: () => sharePolicy(nativeDir, pin.settings),
         inspect,
         open: (repository) =>
@@ -66,7 +68,7 @@ async function main() {
         signal: abort,
       });
     },
-    invocation: (state) => invocation(args, cwd, threadId, state.projects, pin.settings),
+    invocation: (state) => invocation(args, cwd, threadId, state.projects, settings),
     launch: () =>
       spawn(exe, ["run", "--workdir", "/tmp", "/usr/bin/node", "--no-warnings", "-e", program], {
         env,

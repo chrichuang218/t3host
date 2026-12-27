@@ -10,7 +10,7 @@
   <a href="#cage"><strong>配置 Cage</strong></a> · <a href="#安装">安装</a> · <a href="#功能">统计</a> · <a href="#隐私与安全">隐私</a> · <a href="#命令">CLI</a> · <a href="README.en.md">English</a>
 </p>
 
-<p align="center"><code>Claude · Cage 仅限 Windows，实验性</code><br><sub>Skill 统计和会话用量支持 Windows、macOS 和 Linux</sub></p>
+<p align="center"><code>Claude · Cage 支持 Windows 和 macOS，实验性</code><br><sub>Skill 统计和会话用量支持 Windows、macOS 和 Linux</sub></p>
 
 > T3Host 是独立社区项目，与 T3 Tools Inc. 和 Anthropic 无关。参见[商标声明](NOTICE)。
 
@@ -25,13 +25,15 @@ https://github.com/user-attachments/assets/778216ff-bb74-4193-ba6e-93d3f7100a19
 
 <p align="center"><sub>协作示意图。你通过 T3 Code 原生模型选择器手动切换。交接历史时，T3 Code 可能按上下文预算裁剪长对话。</sub></p>
 
-- **在同一个项目里接力。** 把项目文件夹共享给 Cage，Claude Code 就能读写这份代码。切回本机 Codex 后，可以直接检查改动、运行 Windows 上的测试。
-- **Claude Code 留在客机。** T3Host 在启动和运行期间检查账号、共享目录和 Cage 网络出口。检查失败时会断开桥接，不会改用 Windows 上的 Claude 或换线路重试。
+- **在同一个项目里接力。** 把项目文件夹共享给 Cage，Claude Code 就能读写这份代码。切回本机 Codex 后，可以直接检查改动、运行本机测试。
+- **Claude Code 留在客机。** T3Host 在启动和运行期间检查账号、共享目录和 Cage 网络出口。检查失败时会断开桥接，不会改用本机的 Claude 或换线路重试。
 - **没装 Cage 也能用。** 查看[各模型的 Token 和估算费用](#单会话用量胶囊)，或比较不同引擎的 [Skill 调用排行](#skill-统计)。统计保存在本机，零遥测，不改官方安装文件。
 
 ## 安装
 
 需要官方 [T3 Code 桌面端](https://github.com/pingdotgg/t3code) 和 **Node.js 22.13+**。使用 Claude · Cage 还要满足[这些条件](#cage)。只看统计和用量可以跳过 Cage 配置。
+
+> **在 Mac 上使用 Claude · Cage** 请展开下方的「从源码安装」。v1.1.0 发布包中的 Claude · Cage 仅支持 Windows。
 
 先用 `gh auth login` 登录 [GitHub CLI](https://cli.github.com/)，再在空目录里运行以下命令。也可以从 [最新发布页](https://github.com/chrichuang218/t3host/releases/latest) 手动下载，或展开下方的「从源码安装」。
 
@@ -89,7 +91,7 @@ node bin/cli.mjs setup
 
 <a name="cage"></a>
 
-## Claude · Cage（Windows，实验性）
+## Claude · Cage（Windows 和 macOS，实验性）
 
 [Claude Cage](https://github.com/Lee-xeo/Claude-Cage) 在本机管理 Debian 虚拟机。T3Host 生成一个专用启动器，让你能把虚拟机里的 Claude Code 注册为 T3 Code 的原生提供方。无需在客机里再运行一套 T3 服务。
 
@@ -100,20 +102,22 @@ node bin/cli.mjs setup
 | 在模型选择器里选                     | 可以这样说                                                                               |
 | ------------------------------------ | ---------------------------------------------------------------------------------------- |
 | **Claude · Cage**                    | 读一下搜索框的实现。设计上下键选择、回车打开、Esc 关闭的交互，先列出边界情况，不改代码。 |
-| **Codex**                            | 按刚才的方案实现，在 Windows 上跑测试，把没覆盖的情况列出来。                            |
+| **Codex**                            | 按刚才的方案实现，在本机跑测试，把没覆盖的情况列出来。                                   |
 | **Gemini**（通过 Antigravity，可选） | 对照方案审查改动，重点检查中文输入法选词时回车会不会误触。                               |
 
 T3 Code 负责模型切换、流式回复、审批、停止和历史交接。切到 Claude 时，T3 可能把其他提供方的对话内容一并交给 Claude。原有客机会话不会自动迁入本机会话。想核对各模型的消耗，点开[会话用量胶囊](#单会话用量胶囊)。
 
 ### 开始前
 
-- **先安装 [T3Host](#安装) 和 [Cage Windows 完整版](https://github.com/Lee-xeo/Claude-Cage/blob/main/docs/windows.md)。** 需要本机 Debian 客机、客机里的 Node.js 22+、Windows 上的 .NET Framework 4.x 和 T3 默认数据目录。
-- **确认程序安装位置。** T3Host 只在 `%LOCALAPPDATA%\Programs\Cage\resources\cage.exe` 查找 Cage，找不到时不会显示「Claude · Cage」页。如果安装器建议使用 `D:\Cage`，请在 PowerShell 中运行 `Join-Path $env:LOCALAPPDATA 'Programs\Cage'`，将输出的完整路径填入安装器。客机数据可另选存储目录。
-- **准备账号和项目。** 在 Cage 内登录跟随环境网络的受管 Claude 账号，暂不支持账号独立线路。选择「无项目」可直接在客机里工作。要以 Windows 项目为工作目录，先在 Cage 里共享对应的文件夹。
+- **先安装 [T3Host](#安装) 和 Cage 完整版。** Cage 的安装说明见 [Windows](https://github.com/Lee-xeo/Claude-Cage/blob/main/docs/windows.md) 和 [macOS 14+](https://github.com/Lee-xeo/Claude-Cage/blob/main/docs/getting-started.md)。需要本机 Debian 客机、客机里的 Node.js 22+ 和 T3 默认数据目录。Windows 还需要 .NET Framework 4.x。
+- **确认程序安装位置。** T3Host 只在下面的固定位置查找 Cage，找不到时不会显示「Claude · Cage」页。客机数据可另选存储目录。
+  - Windows：`%LOCALAPPDATA%\Programs\Cage\resources\cage.exe`。如果安装器建议使用 `D:\Cage`，请在 PowerShell 中运行 `Join-Path $env:LOCALAPPDATA 'Programs\Cage'`，将输出的完整路径填入安装器。
+  - macOS：`/Applications/Cage.app` 或 `~/Applications/Cage.app`。
+- **准备账号和项目。** 在 Cage 内登录跟随环境网络的受管 Claude 账号，暂不支持账号独立线路。选择「无项目」可直接在客机里工作。要以本机项目为工作目录，先在 Cage 里共享对应的文件夹。
 
 安装 Cage 后重启 T3 Code，从 **T3Host → Claude · Cage** 进入。按下方步骤停用本机 Claude、生成启动器并注册提供方。独立 Web 看板不提供这一页。
 
-> **启用前检查客机设置和共享目录。** 两种模式都能按权限访问 Cage 已挂载的共享目录，修改会直接写回 Windows。两种模式都读取绑定账号在客机内的 Claude Code 用户设置，包括回复语言、插件和钩子。账号钩子可在客机内运行命令、读写记忆。聊天不加载共享目录中的项目级和本地设置。
+> **启用前检查客机设置和共享目录。** 两种模式都能按权限访问 Cage 已挂载的共享目录，修改会直接写回本机原文件。两种模式都读取绑定账号在客机内的 Claude Code 用户设置，包括回复语言、插件和钩子。账号钩子可在客机内运行命令、读写记忆。聊天不加载共享目录中的项目级和本地设置。
 
 ### 配置步骤
 
@@ -146,7 +150,9 @@ node bin/cli.mjs claude-trust --test "E:\Develop\github\my-repo"
 node bin/cli.mjs claude-trust --remove "E:\Develop\github"
 ```
 
-第一条授权该目录下的 Git 仓库在首次聊天或委派时按需共享。只挂载当前仓库或经 Git 双向引用验证的 T3 工作树，不挂载整个根目录。第二条仅预览。第三条撤销后续自动共享，已记住的共享需在 Cage 中手动移除。共享文件可由客机读写，所有使用该客机的会话都可能访问。独立工作树的 Git 管理目录不会自动额外挂载，客机里可以读写其中的文件，但无法运行 Git 命令，请在 Windows 侧提交。
+macOS 的用法相同，换成本机目录即可，例如 `node bin/cli.mjs claude-trust --add ~/code`。首次自动共享时请使用仓库的真实路径。若项目已经在 Cage 中共享，也可以通过指向它的符号链接打开。
+
+第一条授权该目录下的 Git 仓库在首次聊天或委派时按需共享。只挂载当前仓库或经 Git 双向引用验证的 T3 工作树，不挂载整个根目录。第二条仅预览。第三条撤销后续自动共享，已记住的共享需在 Cage 中手动移除。共享文件可由客机读写，所有使用该客机的会话都可能访问。独立工作树的 Git 管理目录不会自动额外挂载，客机里可以读写其中的文件，但无法运行 Git 命令，请在本机提交。
 
 </details>
 
@@ -165,17 +171,17 @@ node bin/cli.mjs claude-trust --remove "E:\Develop\github"
 
 ### 使用限制
 
-跨提供方的历史由 T3 按上下文预算交接，长历史可能裁剪。Windows MCP 服务和仅存于 Windows 的附件路径不可用。共享文件的修改会写回本机，独立工作树也需要在 Cage 中获得授权。账号、共享路径或出口检查失效会结束本次桥接。恢复后刷新提供方并手动重试。
+跨提供方的历史由 T3 按上下文预算交接，长历史可能裁剪。本机的 MCP 服务和仅存于本机的附件路径不可用。共享文件的修改会写回本机，独立工作树也需要在 Cage 中获得授权。账号、共享路径或出口检查失效会结束本次桥接。恢复后刷新提供方并手动重试。
 
 ### 客机图片预览
 
-共享项目内的图片沿用 Windows 路径映射。对于没有映射的客机图片（如 `/home/用户/截图.png` 和 `/tmp/截图.png`），Claude 在本轮用 `Read` 读取绝对路径后，T3 可在工具记录和回复中显示预览，无需额外共享目录。无项目会话也支持。回复中的 Markdown 插图使用本轮读取的图片。如果 Claude 只给出了图片链接或单独的路径，T3Host 会在正文末尾补上预览。
+共享项目内的图片由 T3 直接打开本机原文件。对于没有映射的客机图片（如 `/home/用户/截图.png` 和 `/tmp/截图.png`），Claude 在本轮用 `Read` 读取绝对路径后，T3 可在工具记录和回复中显示预览，无需额外共享目录。无项目会话也支持。回复中的 Markdown 插图使用本轮读取的图片。如果 Claude 只给出了图片链接或单独的路径，T3Host 会在正文末尾补上预览。
 
 T3Host 在 `~/.t3host/claude-native/image-cache/` 保存工具返回的 PNG、JPEG、GIF 或 WebP（单张最多 10 MiB）。缓存跨会话和重启保留，超过 2 GiB 时优先清理最早写入的图片。清理后对应的历史预览会失效。若工具未返回图片数据，或希望保留原图，请将图片保存到共享项目。升级前的历史记录不会自动补图。
 
 ### 升级与停用
 
-升级后如果提示重新配置，请在「Claude · Cage」页重新生成启动器，并在原 `claude-cage` 实例中更新两条路径。要停用，先切换到其他提供方，再在 T3 设置中禁用或移除 `claude-cage`。仅关闭 T3Host 不会停用提供方。详见[隔离范围](SECURITY.md#7-native-claude-cage-provider)。
+升级后如果提示重新配置，请在「Claude · Cage」页重新生成启动器，并在原 `claude-cage` 实例中更新两条路径。在 macOS 上移除了生成启动器时使用的 Node.js 后，也需要重新生成，用 Homebrew 升级 Node.js 不受影响。要停用，先切换到其他提供方，再在 T3 设置中禁用或移除 `claude-cage`。仅关闭 T3Host 不会停用提供方。详见[隔离范围](SECURITY.md#7-native-claude-cage-provider)。
 
 </details>
 

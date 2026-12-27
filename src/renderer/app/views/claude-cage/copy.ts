@@ -50,8 +50,8 @@ export function guidance(s: CageStatus, expired: boolean): [string, string] {
       return [
         t("先安装并打开 Cage", "Install and open Cage"),
         t(
-          "需要 Windows 版 Cage、本地 Debian 客机和 Node.js 22 或更高版本。准备好后点击刷新。",
-          "Use Cage for Windows with a local Debian VM and Node.js 22 or later. Refresh when ready.",
+          "需要 Cage 完整版、本地 Debian 客机和 Node.js 22 或更高版本。准备好后点击刷新。",
+          "Use the full version of Cage with a local Debian VM and Node.js 22 or later. Refresh when ready.",
         ),
       ];
     case "locked":
@@ -69,8 +69,8 @@ export function guidance(s: CageStatus, expired: boolean): [string, string] {
           ? t("无法连接 Cage", "Cage is unavailable")
           : t("Cage 网络未通过检查", "Cage network check failed"),
         t(
-          "打开 Cage，确认客机已启动、网络未暂停且出口检查通过，再刷新。不会改用 Windows 直连。",
-          "Open Cage, start the VM and check that networking is on and verified. Refresh to retry. No Windows fallback.",
+          "打开 Cage，确认客机已启动、网络未暂停且出口检查通过，再刷新。不会改用本机直连。",
+          "Open Cage, start the VM and check that networking is on and verified. Refresh to retry. There is no direct fallback.",
         ),
       ];
     case "no-project":
@@ -78,8 +78,8 @@ export function guidance(s: CageStatus, expired: boolean): [string, string] {
       return [
         t("先共享项目文件夹", "Share a project folder"),
         t(
-          "在 Cage 中共享要使用的 Windows 项目目录或工作树。也可以选择「无项目」，在客机目录中工作。",
-          "Share the Windows project folder or worktree in Cage, or choose No project to work in a VM folder.",
+          "在 Cage 中共享要使用的本机项目目录或工作树。也可以选择「无项目」，在客机目录中工作。",
+          "Share the project folder or worktree in Cage, or choose No project to work in a VM folder.",
         ),
       ];
     case "dedicated":
@@ -95,7 +95,7 @@ export function guidance(s: CageStatus, expired: boolean): [string, string] {
       return [
         t("先停用本机 Claude", "Disable local Claude first"),
         t(
-          "在 T3「设置 → 智能体提供方」停用 Windows 本机 Claude 和其他 Claude 实例，清除项目中的 Claude 覆盖。",
+          "在 T3「设置 → 智能体提供方」停用本机 Claude 和其他 Claude 实例，清除项目中的 Claude 覆盖。",
           "In T3 Settings → Agent providers, disable local Claude and any other Claude instances. Remove Claude project overrides.",
         ),
       ];
@@ -120,8 +120,8 @@ export function guidance(s: CageStatus, expired: boolean): [string, string] {
       return [
         t("启动器不可用", "Launcher unavailable"),
         t(
-          "检查 .NET Framework 4.x 和 T3Host 安装文件，再重试。原有文件不会被覆盖。",
-          "Check .NET Framework 4.x and the T3Host installation, then retry. Existing files are preserved.",
+          "检查 T3Host 安装文件后重试，Windows 还需要 .NET Framework 4.x。原有文件不会被覆盖。",
+          "Check the T3Host installation, then retry. Windows also needs .NET Framework 4.x. Existing files are preserved.",
         ),
       ];
     case "settings":
@@ -144,8 +144,8 @@ export function guidance(s: CageStatus, expired: boolean): [string, string] {
       return [
         t("需要在 Cage 内确认登录", "Check sign-in inside Cage"),
         t(
-          `账号 ${s.account} 未登录或身份与绑定不符。请在 Cage 客机内确认 Claude Code 登录，再重新检查。不要在 Windows 登录。`,
-          `Account ${s.account} is signed out or does not match. Check Claude Code sign-in inside Cage and try again. Do not sign in on Windows.`,
+          `账号 ${s.account} 未登录或身份与绑定不符。请在 Cage 客机内确认 Claude Code 登录，再重新检查。不要在本机登录。`,
+          `Account ${s.account} is signed out or does not match. Check Claude Code sign-in inside Cage and try again. Do not sign in outside Cage.`,
         ),
       ];
     case "timeout":
@@ -227,8 +227,8 @@ export function safetyCheckCopy(id: SafetyCheckId): [string, string] {
       return [
         t("文件系统边界", "Filesystem boundary"),
         t(
-          "「无项目」不新增 Windows 共享，已有共享仍可访问",
-          "Choosing No project leaves existing Windows shares accessible without adding new ones.",
+          "「无项目」不新增共享，已有共享仍可访问",
+          "Choosing No project adds no shares. Existing ones stay accessible.",
         ),
       ];
     case "management_boundary":

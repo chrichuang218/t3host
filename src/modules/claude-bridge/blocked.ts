@@ -70,7 +70,7 @@ export function blockedText(error: Pick<CageError, "issue" | "detail">) {
 }
 
 /**
- * On Windows T3 drops a provider's stderr and shows only its exit code. Answer
+ * T3 keeps a provider's stderr out of the thread and shows only its exit code. Answer
  * the prompt with a standard SDK error result, so the reason reaches the thread.
  */
 export async function answerBlocked(

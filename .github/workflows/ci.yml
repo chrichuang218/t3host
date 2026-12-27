@@ -38,4 +38,4 @@ jobs:
         run: |
           node -e "const p=require('./package.json'); if (Object.keys(p.dependencies||{}).length) { console.error('runtime dependencies are not allowed', p.dependencies); process.exit(1) }"
           npm pack --dry-run --json > pack.json
-          node -e "const f=require('./pack.json')[0].files.map(x=>x.path); for (const need of ['bin/cli.mjs','dist/cli.mjs','dist/sync-worker.mjs','dist/renderer-boot.js','dist/renderer-app.js','dist/t3host.ico','dist/t3host.icns','dist/t3host.png','dist/THIRD_PARTY_LICENSES.txt','NOTICE']) if(!f.includes(need)){console.error('missing',need);process.exit(1)}; console.log(f.length+' files')"
+          node -e "const f=require('./pack.json')[0].files.map(x=>x.path); for (const need of ['bin/cli.mjs','dist/cli.mjs','dist/sync-worker.mjs','dist/claude-bridge.cjs','dist/claude-guest.cjs','dist/claude-launcher.cs','dist/claude-launcher.sh','dist/renderer-boot.js','dist/renderer-app.js','dist/t3host.ico','dist/t3host.icns','dist/t3host.png','dist/THIRD_PARTY_LICENSES.txt','NOTICE']) if(!f.includes(need)){console.error('missing',need);process.exit(1)}; console.log(f.length+' files')"

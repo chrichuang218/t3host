@@ -6,17 +6,11 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { tr } from "../../core/i18n";
 import { readJsonFile, writeJsonFileAtomic } from "../../core/json-file";
+import { stableNodePath } from "../../core/node-path";
 import { packageRoot } from "../../core/package-root";
-import {
-  CageError,
-  executable,
-  type Identity,
-  instanceId,
-  type Pin,
-  profileDirectory,
-  validHash,
-} from "./contract";
+import { CageError, type Identity, instanceId, type Pin, profileDirectory, validHash } from "./contract";
 import { eligibleAccounts, readAccounts, readAdmission } from "./guard";
+import { hostPath, launcherFile, quoted } from "./host-path";
 
 export function providerSettings(root: string) {
   return {
@@ -24,13 +18,19 @@ export function providerSettings(root: string) {
     displayName: "Claude · Cage",
     enabled: true,
     usageAccess: "denied",
-    config: { binaryPath: path.join(root, executable), homePath: path.join(root, profileDirectory) },
+    config: { binaryPath: launcherFile(root), homePath: hostPath(root).join(root, profileDirectory) },
   };
 }
 
-// A native .exe keeps quoting and teardown under T3's Windows launcher.
-// csc ships with the .NET Framework on supported Windows desktops.
+const macLauncher = (template: string) => template.replace("__T3HOST_NODE__", () => quoted(stableNodePath()));
+
+// macOS runs a script. On Windows a native .exe keeps quoting and teardown under T3's
+// launcher. csc ships with the .NET Framework on supported Windows desktops.
 export async function buildLauncher(template: string, folder: string) {
+  if (hostPath(folder) === path.posix) {
+    fs.writeFileSync(launcherFile(folder), macLauncher(template), { flag: "wx", mode: 0o700 });
+    return;
+  }
   if (process.platform !== "win32" || !process.env.SystemRoot) throw new CageError("unsupported");
   const compiler = path.join(process.env.SystemRoot, "Microsoft.NET", "Framework64", "v4.0.30319", "csc.exe");
   const input = path.join(folder, "launcher.cs");
@@ -42,7 +42,7 @@ export async function buildLauncher(template: string, folder: string) {
   try {
     await promisify(execFile)(
       compiler,
-      ["/nologo", "/target:exe", "/optimize+", "/out:" + path.join(folder, executable), input],
+      ["/nologo", "/target:exe", "/optimize+", "/out:" + launcherFile(folder), input],
       { cwd: folder, windowsHide: true, timeout: 30000 },
     );
   } catch {
@@ -63,25 +63,30 @@ export function launcherPlan(dataDir: string, account: Identity) {
     settings: path.join(os.homedir(), ".t3", "userdata", "settings.json"),
   };
   const assets = path.join(packageRoot(), "dist");
-  const source = fs.readFileSync(path.join(assets, "claude-launcher.cs"), "utf8");
+  const template = process.platform === "win32" ? "claude-launcher.cs" : "claude-launcher.sh";
+  const source = fs.readFileSync(path.join(assets, template), "utf8");
   const files = ["claude-bridge.cjs", "claude-guest.cjs"];
   // Immutable deployments keep an in-flight session on its original code.
-  const hash = createHash("sha256").update(JSON.stringify(pin)).update(process.execPath).update(source);
+  const hash = createHash("sha256").update(JSON.stringify(pin)).update(stableNodePath()).update(source);
   for (const name of files) hash.update(fs.readFileSync(path.join(assets, name)));
   const root = path.resolve(dataDir, "claude-native", hash.digest("hex").slice(0, 16));
   const profile = path.join(root, "profile.json");
   return { pin, assets, source, files, root, profile };
 }
 
-export function verifyLauncher({ pin, assets, files, root, profile }: ReturnType<typeof launcherPlan>) {
+export function verifyLauncher(plan: ReturnType<typeof launcherPlan>) {
+  const { pin, assets, source, files, root, profile } = plan;
   const saved = readJsonFile<Pin>(profile);
+  const launcher = launcherFile(root);
   if (
     !saved ||
     !validHash(saved.account) ||
     saved.account !== pin.account ||
     saved.settings !== pin.settings ||
     !fs.lstatSync(root).isDirectory() ||
-    !fs.lstatSync(path.join(root, executable)).isFile() ||
+    !fs.lstatSync(launcher).isFile() ||
+    (hostPath(root) === path.posix &&
+      (!(fs.statSync(launcher).mode & 0o100) || fs.readFileSync(launcher, "utf8") !== macLauncher(source))) ||
     !fs.lstatSync(path.join(root, profileDirectory)).isDirectory() ||
     files.some(
       (name) => !fs.readFileSync(path.join(root, name)).equals(fs.readFileSync(path.join(assets, name))),

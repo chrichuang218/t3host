@@ -20,7 +20,7 @@ import {
   reportedQuota,
 } from "../../src/modules/claude-bridge/diagnostic";
 import { extractSafety, maskExitIp } from "../../src/modules/claude-bridge/guard";
-import { launcherPlan, providerSettings } from "../../src/modules/claude-bridge/install";
+import { buildLauncher, launcherPlan, providerSettings } from "../../src/modules/claude-bridge/install";
 import { cageFixture } from "../helpers/claude-bridge";
 
 const temp: string[] = [];
@@ -33,17 +33,19 @@ function setup() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "t3host-cage-test-"));
   temp.push(dir);
   const f = cageFixture();
-  const { root, profile, pin, assets, files } = launcherPlan(dir, f.inspect().account);
+  const { root, profile, pin, assets, source, files } = launcherPlan(dir, f.inspect().account);
   const provider = providerSettings(root);
   const local = { enabled: false };
   const instances: Record<string, unknown> = { claudeAgent: local };
   const settings = { providerInstances: instances };
   const inspect = (patch: object = {}) =>
     inspectSetup(dir, undefined, { ...settings, ...patch }, f.registry, f.status, f.proxy);
-  function prepare() {
+  async function prepare() {
     fs.mkdirSync(provider.config.homePath, { recursive: true });
     fs.writeFileSync(profile, JSON.stringify(pin));
-    fs.writeFileSync(provider.config.binaryPath, "test fixture, never run");
+    // Compiling the Windows launcher is left to the native E2E tests.
+    if (process.platform === "win32") fs.writeFileSync(provider.config.binaryPath, "test fixture, never run");
+    else await buildLauncher(source, root);
     for (const file of files) fs.copyFileSync(path.join(assets, file), path.join(root, file));
   }
   return { dir, f, provider, local, instances, inspect, prepare };
@@ -63,7 +65,7 @@ describe("Cage desktop onboarding", () => {
     expect(status.diagnosis).toBeUndefined();
   });
 
-  it("distinguishes a saved roster from authenticated status, including after a restart", () => {
+  it("distinguishes a saved roster from authenticated status, including after a restart", async () => {
     const { f, instances, inspect, prepare, provider, local } = setup();
     f.status.network_open = false;
     expect(inspect()).toMatchObject({ stage: "cage", issue: "offline" });
@@ -77,7 +79,7 @@ describe("Cage desktop onboarding", () => {
     local.enabled = false;
     expect(inspect({ fallbackModelSelection: { instanceId: "codex" } }).issue).toBe("fallback");
     expect(inspect()).toMatchObject({ stage: "launcher", account: "01" });
-    prepare();
+    await prepare();
     expect(inspect()).toMatchObject({ stage: "provider", paths: provider.config });
     instances["claude-cage"] = { ...provider, enabled: false };
     expect(inspect().issue).toBe("disabled");

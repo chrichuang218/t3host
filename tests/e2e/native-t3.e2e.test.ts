@@ -8,8 +8,8 @@ import { prepareDesktopTest } from "../helpers/t3-test-profile";
 
 type Run = { ordinal: number; status: string; run_id: string; provider_instance_id: string };
 
-// Uses the real installed Windows service and native drivers. All three peers
-// are fixtures. The Claude peer runs inside a loopback-only guest namespace.
+// Uses the real T3 service on Windows or macOS and its native drivers. All three
+// peers are fixtures. The Claude peer runs inside a loopback-only guest namespace.
 it.skipIf(process.env.T3HOST_NATIVE_E2E !== "1")(
   "hot-adds Claude, hands off between three providers, cancels, handles approvals, fails closed, shares on demand and rolls back",
   async () => {

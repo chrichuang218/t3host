@@ -61,6 +61,8 @@ export function isolatedPrograms(home: string) {
  for(const d of ['.local/bin','.local/share/workbench/claude-accounts/'+'c'.repeat(24)+'/config','demo project'])
    fs.mkdirSync(home+'/'+d,{recursive:true});
  fs.writeFileSync(home+'/.local/bin/claude',${JSON.stringify(mockClaude)},{mode:0o700});
+ // Without its own, a stray /tmp/package.json decides how Node loads the CLI.
+ fs.writeFileSync(home+'/package.json','{"type":"commonjs"}');
  new Function('require', process.argv[1])(require);
  `;
   const wrapper = `

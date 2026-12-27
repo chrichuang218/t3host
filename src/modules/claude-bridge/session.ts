@@ -1,6 +1,7 @@
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import type { Readable, Writable } from "node:stream";
 import { setTimeout as delay } from "node:timers/promises";
+import { safeProjectLabel } from "./audit";
 import {
   type Admission,
   type AuditEntry,
@@ -10,8 +11,10 @@ import {
   type Invocation,
   type Issue,
   leaseLimit,
+  type Project,
 } from "./contract";
-import { sharedRootLabel } from "./guard";
+import { sharedRoot } from "./guard";
+import { hostPath, physical } from "./host-path";
 import { CageImageCache } from "./image-cache";
 import { lines, write } from "./io";
 import { sdkInput, sdkOutput, usageProbe } from "./sdk";
@@ -60,17 +63,22 @@ export async function runSession(session: Session) {
   const signal = AbortSignal.any([abort.signal, session.signal]);
   let first: Admission;
   let invocation: Invocation;
+  let project: Project | undefined;
   try {
     first = await session.inspect(signal);
     auditAccount = first.account.name;
     auditExitIp = first.exitIpMasked;
     invocation = session.invocation(first);
     auditMode = invocation.mode;
-    auditProject = invocation.scratchThreadId
-      ? "no-project"
-      : invocation.cwd
-        ? sharedRootLabel(invocation.cwd, first.projects)
-        : undefined;
+    if (invocation.scratchThreadId) auditProject = "no-project";
+    if (invocation.cwd) {
+      // Tool paths can reach siblings of the working directory inside the same mount.
+      const match = sharedRoot(invocation.cwd, first.projects);
+      if (match) {
+        project = { name: hostPath(match.name).normalize(physical(match.name)), guest: match.guest };
+        auditProject = safeProjectLabel(match.guest);
+      }
+    }
   } catch (error) {
     emitAudit(
       "blocked",
@@ -82,7 +90,7 @@ export async function runSession(session: Session) {
     invocation.mode === "chat" || invocation.mode === "probe" || invocation.args.includes("stream-json");
   const images =
     session.imageCacheDir && invocation.mode === "chat" && invocation.threadId
-      ? new CageImageCache(session.imageCacheDir, invocation.threadId)
+      ? new CageImageCache(session.imageCacheDir, invocation.threadId, project?.name)
       : undefined;
   let lease = 0,
     wall = 0;
@@ -102,6 +110,8 @@ export async function runSession(session: Session) {
     if (first !== verified) {
       const current = session.invocation(verified);
       if (invocation.cwd !== current.cwd || invocation.scratchThreadId !== current.scratchThreadId)
+        throw new CageError("changed");
+      if (project && current.cwd && sharedRoot(current.cwd, verified.projects)?.guest !== project.guest)
         throw new CageError("changed");
     }
     lease = performance.now() + remaining;
@@ -203,7 +213,7 @@ export async function runSession(session: Session) {
     if (streaming) {
       for await (const line of lines(session.input)) {
         if (!authorized()) throw new CageError("unsafe");
-        const msg = sdkInput(line, invocation, session.cwd, images);
+        const msg = sdkInput(line, invocation, session.cwd, images, project);
         if (msg.usageId) usage = usageProbe(msg.usageId, first.reported);
         if (msg.response) await write(session.output, msg.response + "\n");
         if (msg.input) await sendChunk(Buffer.from(msg.input + "\n"));
@@ -259,7 +269,7 @@ export async function runSession(session: Session) {
       }
       const data =
         streaming && (invocation.cwd || invocation.scratchThreadId)
-          ? await sdkOutput(line, invocation.cwd, session.cwd, images)
+          ? await sdkOutput(line, invocation.cwd, session.cwd, images, project)
           : line;
       if (!authorized()) throw new CageError(issue ?? (session.signal.aborted ? "disconnected" : "unsafe"));
       await write(session.output, data + "\n");

@@ -50,10 +50,10 @@ describe("native Claude setup and admission", () => {
   function settings() {
     const instance = providerSettings(root);
     // The fixture models Windows even on the Unix CI runners.
-    instance.config = {
+    expect(instance.config).toEqual({
       binaryPath: path.win32.join(root, "t3host-claude.exe"),
       homePath: path.win32.join(root, "desktop-config"),
-    };
+    });
     return {
       providerInstances: {
         claudeAgent: { driver: "claudeAgent", enabled: false },

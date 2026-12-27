@@ -90,7 +90,6 @@ export function freshDiagnosis(checkedAt: number | undefined, now: number) {
   return checkedAt !== undefined && checkedAt > 0 && checkedAt <= now && now - checkedAt < diagnosisTtlMs;
 }
 export const instanceId = "claude-cage";
-export const executable = "t3host-claude.exe";
 export const profileDirectory = "desktop-config";
 
 export interface Identity {

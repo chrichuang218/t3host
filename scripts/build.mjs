@@ -53,8 +53,8 @@ function collect(result) {
 
 const started = Date.now();
 
-// A standalone native provider. Only the Windows setup command compiles
-// the launcher. The normal T3Host runtime has no compiler dependency.
+// A standalone native provider. Setup compiles the Windows launcher and fills in the
+// macOS script. The normal T3Host runtime has no compiler dependency.
 await build({
   ...common,
   entryPoints: {
@@ -68,7 +68,10 @@ await build({
   target: "node22",
   minify: true,
 });
-copyFileSync("src/modules/claude-bridge/windows/launcher.cs", path.join(outdir, "claude-launcher.cs"));
+for (const file of ["windows/launcher.cs", "macos/launcher.sh"]) {
+  const source = path.join(root, "src/modules/claude-bridge", file);
+  copyFileSync(source, path.join(outdir, `claude-${path.basename(file)}`));
+}
 
 collect(
   await build({

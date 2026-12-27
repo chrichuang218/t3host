@@ -2,6 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { array, type Json, object } from "./contract";
+import { below } from "./host-path";
 import { previewMarkdown } from "./image-markdown";
 import { isSafeDir } from "./safe-file";
 
@@ -108,6 +109,8 @@ export class CageImageCache {
   constructor(
     private readonly dir: string,
     threadId: string,
+    /** The shared project on the host, whose images T3 can open itself. */
+    private readonly project?: string,
   ) {
     this.thread = createHash("sha256").update(threadId).digest("hex").slice(0, 16);
   }
@@ -118,10 +121,12 @@ export class CageImageCache {
     if (name !== "Read" || typeof id !== "string" || !id) return;
     const key = typeof input.file_path === "string" ? "file_path" : "path";
     const source = input[key];
-    // Shared workspace paths have already been translated to Windows paths.
-    // Remaining absolute guest paths are labels only, never host read targets.
+    // Shared workspace paths have already been translated to host paths, which look
+    // like guest paths on macOS. Remaining absolute guest paths are labels only,
+    // never host read targets.
     if (
       typeof source !== "string" ||
+      (this.project !== undefined && below(this.project, source) !== null) ||
       !path.posix.isAbsolute(source) ||
       !imageExtension.test(source) ||
       /[\\\p{Cc}]/u.test(source) ||
@@ -143,6 +148,11 @@ export class CageImageCache {
     if (requestId) preview.requestId = requestId;
     input[key] = preview.file;
     return source;
+  }
+
+  /** Whether a path only exists as a preview on the host. */
+  holds(file: string) {
+    return below(this.dir, file) !== null;
   }
 
   restore(requestId: unknown, reply: Json) {

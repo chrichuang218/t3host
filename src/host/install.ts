@@ -6,6 +6,7 @@ import path from "node:path";
 import { type CommandRunner, psQuote, runCommand, runPowerShell } from "../core/exec";
 import { tr } from "../core/i18n";
 import { readJsonFile, writeJsonFileAtomic } from "../core/json-file";
+import { stableNodePath } from "../core/node-path";
 import { packageRoot } from "../core/package-root";
 import { defaultDataDir } from "../core/paths";
 import { VERSION } from "../version";
@@ -392,7 +393,12 @@ export async function createShortcuts({
       `#!/bin/sh
 DIR="\${T3HOST_DIR:-$HOME/.t3host}"
 NODE=$(sed -n 's/.*"nodePath": *"\\([^"]*\\)".*/\\1/p' "$DIR/install.json" | head -n 1)
-[ -x "$NODE" ] || NODE=$(command -v node)
+# Finder starts apps without Homebrew's folders in PATH.
+[ -x "$NODE" ] || NODE=$(PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"; command -v node)
+if [ -z "$NODE" ]; then
+  /usr/bin/osascript -e 'display alert "T3Host" message "找不到 Node.js。请安装 Node.js 22.13+ 后重新运行：t3host setup\\n\\nNode.js was not found. Install Node.js 22.13+ and run: t3host setup" as critical'
+  exit 1
+fi
 exec "$NODE" "$DIR/bin/launch.mjs" launch >/dev/null 2>&1
 `,
       { mode: 0o755 },
@@ -474,7 +480,7 @@ export async function performSetup({
   const info: InstallInfo = {
     schemaVersion: INSTALL_SCHEMA_VERSION,
     version: VERSION,
-    nodePath: process.execPath,
+    nodePath: stableNodePath(),
     cliPath: path.join(packageDir, "bin", "cli.mjs"),
     packageDir,
     kind,

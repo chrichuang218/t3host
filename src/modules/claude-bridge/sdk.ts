@@ -1,16 +1,18 @@
 import { randomUUID } from "node:crypto";
-import { CageError, type Invocation, type Json, object } from "./contract";
+import { CageError, type Invocation, type Json, object, type Project } from "./contract";
+import { below, hostPath } from "./host-path";
 import type { CageImageCache } from "./image-cache";
 import { type QuotaReading, quotaFreshMs, sdkWindows } from "./quota";
 
 // T3 sends its own bearer header in mcp_set_servers. A VM's loopback is
 // different. Report unavailable servers to the SDK instead of exporting
-// Windows credentials or relaying arbitrary tools back to the host.
+// host credentials or relaying arbitrary tools back to the host.
 export function sdkInput(
   line: string,
   launch: Invocation,
   hostCwd: string,
   images?: CageImageCache,
+  project?: Project,
 ): { input?: string; response?: string; usageId?: string } {
   const m = object(JSON.parse(line));
   if (m.type === "control_request") {
@@ -24,10 +26,7 @@ export function sdkInput(
       return { input: line, usageId: m.request_id };
     if (request.subtype === "mcp_set_servers") {
       const errors = Object.fromEntries(
-        Object.keys(object(request.servers)).map((id) => [
-          id,
-          "Windows MCP servers are unavailable in Cage.",
-        ]),
+        Object.keys(object(request.servers)).map((id) => [id, "Host MCP servers are unavailable in Cage."]),
       );
       return {
         response: JSON.stringify({
@@ -44,16 +43,17 @@ export function sdkInput(
       if (request.mcpServers || (request.sdkMcpServers && Object.keys(object(request.sdkMcpServers)).length))
         throw new CageError("protocol");
       if (launch.mode === "chat" && (launch.cwd || launch.scratchThreadId)) {
-        // Only shared projects have a Windows workspace to translate.
+        // Only shared projects have a host workspace to translate.
         const prompt = request.appendSystemPrompt ?? "";
         if (typeof prompt !== "string") throw new CageError("protocol");
-        const workspace = launch.cwd
-          ? prompt.replaceAll(hostCwd, launch.cwd) + "\nUse the shared project directory " + launch.cwd + "."
+        const cwd = launch.cwd;
+        const workspace = cwd
+          ? prompt.replaceAll(hostCwd, () => cwd) + "\nUse the shared project directory " + cwd + "."
           : "No project is selected. Work in this thread's current guest directory unless the user specifies another location.";
         request.appendSystemPrompt =
           workspace +
           "\nClaude Code tools run in a Linux Cage VM. System information refers to the VM. " +
-          "Windows MCP servers, desktop tools and host-only paths are unavailable." +
+          "Host MCP servers, desktop tools and host-only paths are unavailable." +
           "\nTo show a guest image outside the shared project, use Read on its absolute path in this turn, then embed it in your " +
           "final reply as ![description](</tmp/path/to/image.png>) using the exact absolute guest path.";
         return { input: JSON.stringify(m) };
@@ -85,13 +85,20 @@ export function sdkInput(
     const reply = object(response.response);
     const restored = images?.restore(response.request_id, reply);
     const input = object(reply.updatedInput);
-    // Scratch has no host mapping. Only preview paths can round-trip via Windows.
+    // Scratch has no host mapping. Only preview paths can round-trip via the host.
     if (
       launch.scratchThreadId &&
-      pathKeys.some((key) => typeof input[key] === "string" && /^(?:[a-z]:[\\/]|\\\\)/i.test(input[key]))
+      pathKeys.some((key) => {
+        const file = input[key];
+        if (typeof file !== "string") return false;
+        return hostOnly.test(file) || below(hostCwd, file) !== null || images?.holds(file);
+      })
     )
       throw new CageError("protocol");
-    if ((launch.cwd && remapToolPath(input, hostCwd, launch.cwd, true)) || restored)
+    if (
+      (launch.cwd && remapToolPath(input, project?.name ?? hostCwd, project?.guest ?? launch.cwd)) ||
+      restored
+    )
       return { input: JSON.stringify(m) };
   }
   return { input: line };
@@ -161,17 +168,21 @@ export function usageProbe(id: string, reported?: QuotaReading) {
 }
 
 const pathKeys = ["file_path", "notebook_path", "path", "cwd"];
+// A Mac path has no such mark. It can name the same shared folder in the guest.
+const hostOnly = /^(?:[a-z]:[\\/]|\\\\)/i;
 
-function remapToolPath(input: Json, from: string, to: string, toGuest: boolean) {
+function remapToolPath(input: Json, from: string, to: string) {
   let changed = false;
   for (const key of pathKeys) {
     const v = input[key];
     if (typeof v !== "string") continue;
-    const separator = toGuest ? "\\" : "/";
-    if (v !== from && !v.startsWith(from + separator)) continue;
-    const rest = v.slice(from.length).split(separator);
+    const { sep } = hostPath(from);
+    if (v !== from && !v.startsWith(from + sep)) continue;
+    const rest = v.slice(from.length).split(sep);
     if (rest.some((part) => part === ".." || part === ".")) continue;
-    input[key] = to + rest.join(toGuest ? "/" : "\\");
+    const mapped = to + rest.join(hostPath(to).sep);
+    if (mapped === v) continue;
+    input[key] = mapped;
     changed = true;
   }
   return changed;
@@ -184,13 +195,16 @@ export async function sdkOutput(
   guestCwd: string | null,
   hostCwd: string,
   images?: CageImageCache,
+  project?: Project,
 ): Promise<string> {
   const m = object(JSON.parse(line));
+  const map = (input: Json) =>
+    guestCwd && remapToolPath(input, project?.guest ?? guestCwd, project?.name ?? hostCwd);
   let changed = false;
   if (m.type === "control_request" && object(m.request).subtype === "can_use_tool") {
     const request = object(m.request);
     const input = object(request.input);
-    if (guestCwd) changed = remapToolPath(input, guestCwd, hostCwd, false);
+    if (map(input)) changed = true;
     if (typeof m.request_id === "string") {
       const source = images?.reserve(request.tool_use_id, request.tool_name, input, m.request_id);
       if (source) {
@@ -214,7 +228,7 @@ export async function sdkOutput(
         }
         if (block?.type !== "tool_use") continue;
         const input = object(block.input);
-        const mapped = guestCwd && remapToolPath(input, guestCwd, hostCwd, false);
+        const mapped = map(input);
         if (images?.reserve(block.id, block.name, input) || mapped) changed = true;
       }
     }
@@ -228,7 +242,7 @@ export async function sdkOutput(
     }
     images.endTurn();
   }
-  if (guestCwd && m.type === "system" && m.subtype === "init" && m.cwd === guestCwd) {
+  if (guestCwd && guestCwd !== hostCwd && m.type === "system" && m.subtype === "init" && m.cwd === guestCwd) {
     m.cwd = hostCwd;
     changed = true;
   }

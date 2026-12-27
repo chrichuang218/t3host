@@ -131,7 +131,7 @@ describe("trusted folders", () => {
     }
   });
 
-  it.skipIf(process.platform !== "win32")("edits the list only through real folders", () => {
+  it("edits the list only through real folders", () => {
     const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "t3host-trust-")));
     const code = path.join(dir, "code");
     try {
@@ -140,7 +140,8 @@ describe("trusted folders", () => {
       expect(changeTrustedRoots(dir, {}).roots).toEqual([]);
       expect(fs.existsSync(path.join(dir, "claude-native"))).toBe(false);
       expect(changeTrustedRoots(dir, { add: code }).roots).toEqual([code]);
-      expect(changeTrustedRoots(dir, { add: code.toUpperCase() }).roots).toEqual([code]);
+      if (process.platform === "win32")
+        expect(changeTrustedRoots(dir, { add: code.toUpperCase() }).roots).toEqual([code]);
       for (const add of [
         path.join(dir, "link"),
         path.join(dir, "missing"),

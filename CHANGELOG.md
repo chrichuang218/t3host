@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Support Claude · Cage on macOS (experimental) with the same features as on Windows: the launcher, sign-in and limit checks, chats with or without a project, guest image previews and on-demand sharing with `t3host claude-trust`.
+- Fix update checks and installs on macOS when T3Host is opened from Finder. They now find GitHub CLI and npm installed with Homebrew.
+- Fix the macOS shortcut doing nothing after Homebrew upgrades Node.js, and explain it when Node.js is missing. Run `t3host setup` once to apply this to an existing shortcut.
+- Follow the system language in macOS dialogs and Cage messages.
+
 ## [1.1.0] - 2026-12-25
 
 - Share a Git repository with Claude · Cage on first use when it is below a folder you trust with `t3host claude-trust`. Off by default. Delegated child sessions can now inherit their parent’s workspace, and blocked chats show the reason and next step in the thread instead of only exit code 1.

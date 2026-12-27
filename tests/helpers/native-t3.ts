@@ -10,9 +10,11 @@ import { promisify } from "node:util";
 import { allocateLoopbackPort } from "../../src/host/launcher";
 import { findT3CodeExecutable } from "../../src/host/t3app";
 import { cageInstallation } from "../../src/modules/claude-bridge/guard";
+import { launcherFile } from "../../src/modules/claude-bridge/host-path";
 import { buildLauncher } from "../../src/modules/claude-bridge/install";
 import { cageFixture } from "./claude-bridge";
 import { isolatedPrograms } from "./claude-guest";
+import { macPackage } from "./mac-cage";
 import { disabledTestProviders, type prepareDesktopTest } from "./t3-test-profile";
 
 const exec = promisify(execFile);
@@ -31,13 +33,36 @@ export async function waitFor<T>(
   throw Error("Timed out waiting for " + description);
 }
 
-export async function nativeLab({ root, home, settings, env }: ReturnType<typeof prepareDesktopTest>) {
+const windows = process.platform === "win32";
+
+/** The server inside T3 Desktop, or a standalone `t3` executable named by T3HOST_E2E_T3. */
+function t3Server() {
+  const standalone = process.env.T3HOST_E2E_T3;
+  if (standalone) return { exe: standalone, entry: [] };
   const exe = findT3CodeExecutable();
-  if (!exe || process.platform !== "win32") throw Error("Needs Windows T3 Desktop");
-  const t3 = path.join(path.dirname(exe), "resources/server.asar/apps/server/dist/bin.mjs");
+  if (!exe || process.platform === "linux")
+    throw Error("Needs T3 Desktop on Windows or macOS, or T3HOST_E2E_T3");
+  const archive = windows ? "resources/server.asar" : "../Resources/app.asar";
+  return { exe, entry: [path.join(path.dirname(exe), archive, "apps/server/dist/bin.mjs")] };
+}
+
+/** The real Cage. Linux can only run the guest side, from a terminal inside a Cage VM. */
+function guestCommand(root: string) {
+  if (process.platform !== "linux") return cageInstallation();
+  if (!fs.existsSync("/etc/workbench/environment")) throw Error("Needs a Cage VM");
+  const exe = path.join(root, "guest-run");
+  fs.writeFileSync(exe, '#!/bin/sh\nshift 3\nexec "$@"\n', { mode: 0o755 });
+  return { exe, env: { PATH: "/usr/bin:/bin" } };
+}
+
+export async function nativeLab({ root, home, settings, env }: ReturnType<typeof prepareDesktopTest>) {
+  const { exe, entry } = t3Server();
   // Below its own folder, because the home folder itself can never be trusted.
   const project = path.join(root, "code", "demo project");
-  const controller = path.join(root, "AppData/Local/Programs/Cage/resources");
+  const controller = path.join(
+    root,
+    windows ? "AppData/Local/Programs/Cage/resources" : "Applications/Cage.app/Contents/Resources",
+  );
   const fakeConfig = path.join(root, ".claude-cage");
   for (const folder of [project, path.dirname(settings), controller, fakeConfig])
     fs.mkdirSync(folder, { recursive: true });
@@ -46,27 +71,27 @@ export async function nativeLab({ root, home, settings, env }: ReturnType<typeof
     cwd: project,
     env: { ...env, ELECTRON_RUN_AS_NODE: "1", T3CODE_DESKTOP_CLI_LAUNCHER: "1" },
   };
-  const cli = async (...args: string[]) => {
+  const t3 = async (...args: string[]) => {
     try {
       return (
-        await exec(exe, [t3, ...args, "--base-dir", home], { ...options, timeout: 35000 })
+        await exec(exe, [...entry, ...args, "--base-dir", home], { ...options, timeout: 35000 })
       ).stdout.trim();
     } catch {
       throw Error("Temporary T3 CLI failed: " + args[0]);
     }
   };
-  await buildLauncher(fs.readFileSync("dist/claude-launcher.cs", "utf8"), root);
+  await buildLauncher(fs.readFileSync(`dist/claude-launcher.${windows ? "cs" : "sh"}`, "utf8"), root);
   const fake = (folder: string, binary: string, program: string) => {
     fs.mkdirSync(folder, { recursive: true });
-    const target = path.join(folder, binary);
-    fs.copyFileSync(path.join(root, "t3host-claude.exe"), target);
+    const target = path.join(folder, windows ? `${binary}.exe` : binary);
+    fs.copyFileSync(launcherFile(root), target);
     fs.copyFileSync(path.join("tests/fixtures/native-t3", program), path.join(folder, "claude-bridge.cjs"));
     return target;
   };
   const providers = disabledTestProviders(root);
   for (const driver of ["codex", "antigravity"]) {
     const dir = path.join(root, driver);
-    const binaryPath = fake(dir, driver === "codex" ? "codex.exe" : "agy.exe", "agent.cjs");
+    const binaryPath = fake(dir, driver === "codex" ? "codex" : "agy", "agent.cjs");
     providers[driver] = {
       driver,
       enabled: true,
@@ -89,18 +114,13 @@ export async function nativeLab({ root, home, settings, env }: ReturnType<typeof
   const fixture = cageFixture();
   fixture.status.projects = [project];
   save(path.join(fakeConfig, "claude-accounts.json"), fixture.registry);
-  fake(controller, "cage.exe", "controller.cjs");
+  fake(controller, "cage", "controller.cjs");
+  const cli =
+    process.platform === "linux" ? await macPackage(path.join(root, "package")) : path.resolve("bin/cli.mjs");
   const host = async (...args: string[]) => {
     const { stdout } = await exec(
       process.execPath,
-      [
-        "--no-warnings",
-        path.resolve("bin/cli.mjs"),
-        ...args,
-        "--data-dir",
-        path.join(root, ".t3host"),
-        "--json",
-      ],
+      ["--no-warnings", cli, ...args, "--data-dir", path.join(root, ".t3host"), "--json"],
       { env, windowsHide: true, timeout: 35000 },
     );
     return JSON.parse(stdout);
@@ -109,7 +129,7 @@ export async function nativeLab({ root, home, settings, env }: ReturnType<typeof
   const installed = path.dirname(provider.config.binaryPath);
   if (!installed.startsWith(root + path.sep) || instanceId !== "claude-cage")
     throw Error("Unexpected test setup path");
-  const cage = cageInstallation();
+  const cage = guestCommand(root);
   const vmHome = "/tmp/t3host-native-" + randomUUID();
   save(path.join(controller, "fixture.json"), {
     file: path.join(fakeConfig, "config.json"),
@@ -126,7 +146,7 @@ export async function nativeLab({ root, home, settings, env }: ReturnType<typeof
   const server = spawn(
     exe,
     [
-      t3,
+      ...entry,
       "--host",
       "127.0.0.1",
       "--port",
@@ -154,9 +174,9 @@ export async function nativeLab({ root, home, settings, env }: ReturnType<typeof
       if (record.pid !== server.pid || record.origin !== origin) throw Error("Wrong test server");
       return true;
     });
-    const [thread] = JSON.parse(await cli("thread", "list", "--json"));
+    const [thread] = JSON.parse(await t3("thread", "list", "--json"));
     if (thread.providerInstanceId !== "codex") throw Error("Wrong test thread");
-    const token = await cli(
+    const token = await t3(
       "auth",
       "session",
       "issue",

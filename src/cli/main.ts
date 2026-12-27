@@ -35,7 +35,7 @@ Usage:
   t3host doctor [--json] [--report]  Diagnose problems (--report writes a redacted bug report)
   t3host skills [options]            Skill usage in the terminal (alias: report)
   t3host web [--port N] [--no-open]  Stats and diagnostics in your browser (127.0.0.1 only)
-  t3host claude-setup [--account N]  Prepare a Windows Claude Cage provider (--check to verify)
+  t3host claude-setup [--account N]  Prepare the Claude · Cage provider (--check to verify)
   t3host claude-trust [--add DIR | --remove DIR | --test DIR]
                                      Folders whose Git repositories Cage may share on first use
   t3host update [--check] [--json]   Check for or install the latest GitHub release (via gh)
@@ -168,8 +168,10 @@ export async function main(argv: string[]): Promise<void> {
       const { addRoot: add, removeRoot: remove, testPath: test } = opts;
       if (unknown.length || opts.extraArgs.length || [add, remove, test].filter((v) => v !== null).length > 1)
         throw new Error("Usage: t3host claude-trust [--add DIR | --remove DIR | --test DIR] [--json]");
-      if (process.platform !== "win32")
-        throw new Error(tr("Claude · Cage 仅支持 Windows。", "Claude · Cage requires Windows."));
+      if (process.platform !== "win32" && process.platform !== "darwin")
+        throw new Error(
+          tr("Claude · Cage 仅支持 Windows 和 macOS。", "Claude · Cage requires Windows or macOS."),
+        );
       try {
         const result = test
           ? await previewShare(dataDir, path.resolve(test))

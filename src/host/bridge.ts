@@ -85,9 +85,7 @@ export async function runBridge({
   disconnectGraceMs,
   hostMethods,
   // Only computers with Cage installed get the Claude · Cage tab; installing it later takes a restart.
-  cageModule = process.platform === "win32" && !dbPath && !allowUrlPrefixes.length && cageExecutable()
-    ? createCageModule()
-    : null,
+  cageModule = !dbPath && !allowUrlPrefixes.length && cageExecutable() ? createCageModule() : null,
   onSessionsChange,
   pollIntervalMs,
 }: BridgeOptions): Promise<WatchResult> {

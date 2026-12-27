@@ -11,7 +11,6 @@ import {
   array,
   CageError,
   type CageSafety,
-  executable,
   type Identity,
   type Issue,
   instanceId,
@@ -25,6 +24,7 @@ import {
   validHash,
   validId,
 } from "./contract";
+import { below, hostPath, launcherFile, physical } from "./host-path";
 import { reportedQuota } from "./quota";
 
 const execute = promisify(execFile);
@@ -78,11 +78,10 @@ export function maskExitIp(raw: unknown): string | undefined {
   return undefined;
 }
 
-export function sharedRootLabel(guestCwd: string, projects: Project[]): string | undefined {
-  const match = projects
+export function sharedRoot(guestCwd: string, projects: Project[]): Project | undefined {
+  return projects
     .filter((p) => guestCwd === p.guest || guestCwd.startsWith(p.guest + "/"))
     .sort((a, b) => b.guest.length - a.guest.length)[0];
-  return match ? safeProjectLabel(match.guest) : undefined;
 }
 
 interface GateEvaluation {
@@ -216,7 +215,8 @@ export function extractSafety(status: unknown, proxy: unknown, now = Date.now())
 }
 
 // Never trust a project path coming back from the renderer. Only offer existing
-// grants. Cage uses the Git Bash spelling of Windows drive paths in Debian.
+// grants. Cage uses the Git Bash spelling of Windows drive paths in Debian and
+// mounts a Mac folder under its own path.
 export function sharedProject(raw: unknown): Project[] {
   if (typeof raw !== "string" || raw.length > 1024 || /\p{Cc}/u.test(raw)) return [];
   const windows = /^[a-zA-Z]:[\\/]/.test(raw);
@@ -324,20 +324,19 @@ export function inspectCage(
 
 // Do not search the project-controlled PATH for an alternate Cage installation.
 export function cageExecutable() {
-  if (process.platform !== "win32") return null;
-  const local = process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local");
-  const file = path.join(local, "Programs", "Cage", "resources", "cage.exe");
-  return fs.existsSync(file) ? file : null;
+  const home = os.homedir();
+  let files: string[] = [];
+  if (process.platform === "win32") {
+    const local = process.env.LOCALAPPDATA || path.join(home, "AppData", "Local");
+    files = [path.join(local, "Programs", "Cage", "resources", "cage.exe")];
+  } else if (process.platform === "darwin") {
+    files = [home, "/"].map((dir) => path.join(dir, "Applications/Cage.app/Contents/Resources/cage"));
+  }
+  return files.find((file) => fs.existsSync(file)) ?? null;
 }
 
-export function cageInstallation() {
-  const home = os.homedir();
-  const exe = cageExecutable();
-  if (!exe) throw new CageError(process.platform === "win32" ? "not-installed" : "unsupported");
-  const config = path.join(home, ".claude-cage", "config.json");
-  const env: NodeJS.ProcessEnv = { CLAUDE_CAGE_CONFIG: config };
-  // Cage's bundled Windows OpenSSH requires PROGRAMDATA even for a local guest.
-  for (const key of [
+const inheritedEnv = {
+  win32: [
     "SystemRoot",
     "WINDIR",
     "USERPROFILE",
@@ -348,9 +347,23 @@ export function cageInstallation() {
     "TEMP",
     "TMP",
     "USERNAME",
+    // Cage's bundled Windows OpenSSH requires PROGRAMDATA even for a local guest.
     "PROGRAMDATA",
-  ])
-    env[key] = process.env[key];
+  ],
+  darwin: ["USER", "LOGNAME", "TMPDIR", "LANG"],
+};
+
+export function cageInstallation() {
+  const home = os.homedir();
+  const exe = cageExecutable();
+  const platform = process.platform;
+  if (platform !== "win32" && platform !== "darwin") throw new CageError("unsupported");
+  if (!exe) throw new CageError("not-installed");
+  const config = path.join(home, ".claude-cage", "config.json");
+  const env: NodeJS.ProcessEnv = { CLAUDE_CAGE_CONFIG: config };
+  // Cage runs the system's ssh on a Mac and finds its profile through HOME.
+  if (platform === "darwin") Object.assign(env, { HOME: home, PATH: "/usr/bin:/bin:/usr/sbin:/sbin" });
+  for (const key of inheritedEnv[platform]) env[key] = process.env[key];
   return { exe, config, env };
 }
 
@@ -424,10 +437,8 @@ export function checkProviders(settings: unknown, root: string) {
   const instances = object(data.providerInstances);
   const provider = object(instances[instanceId]);
   const config = object(provider.config);
-  const matches = (value: unknown, relative: string) =>
-    typeof value === "string" &&
-    path.win32.isAbsolute(value) &&
-    path.win32.relative(path.win32.join(root, relative), value) === "";
+  const matches = (value: unknown, file: string) =>
+    typeof value === "string" && below(physical(file), physical(value)) === "";
   if (
     object(instances.claudeAgent).enabled !== false ||
     Object.entries(instances).some(
@@ -438,8 +449,8 @@ export function checkProviders(settings: unknown, root: string) {
   if (
     provider.driver !== "claudeAgent" ||
     provider.enabled !== true ||
-    !matches(config.binaryPath, executable) ||
-    !matches(config.homePath, profileDirectory) ||
+    !matches(config.binaryPath, launcherFile(root)) ||
+    !matches(config.homePath, hostPath(root).join(root, profileDirectory)) ||
     string(config.launchArgs) ||
     provider.usageAccess === "allowed" ||
     (provider.environment != null &&

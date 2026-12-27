@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { type CommandRunner, type ExecResult, runCommand } from "../core/exec";
+import { type CommandRunner, type ExecResult, runCommand, toolEnv } from "../core/exec";
 import { tr } from "../core/i18n";
 import { readJsonFile, writeJsonFileAtomic } from "../core/json-file";
 import { packageRoot } from "../core/package-root";
@@ -126,7 +126,7 @@ export type InteractiveRunner = (cmd: string, args: string[], opts: { cwd: strin
 
 export const runInteractive: InteractiveRunner = (cmd, args, { cwd }) =>
   new Promise((resolve) => {
-    const child = spawn(cmd, args, { cwd, stdio: "inherit", windowsHide: true });
+    const child = spawn(cmd, args, { cwd, stdio: "inherit", windowsHide: true, env: toolEnv() });
     child.on("error", () => resolve(1));
     child.on("close", (code) => resolve(code ?? 1));
   });

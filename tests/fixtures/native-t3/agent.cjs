@@ -42,6 +42,16 @@ const thread = (id) => ({
   turns: [],
 });
 const sessionId = uuid();
+const configOptions = [
+  {
+    id: "model",
+    type: "select",
+    name: "Model",
+    category: "model",
+    currentValue: model,
+    options: [{ name: "Gemini 3 Pro Preview", value: model }],
+  },
+];
 const okAccount = { type: "chatgpt", email: "demo@example.invalid", planType: "plus" };
 require("node:readline")
   .createInterface({ input: process.stdin })
@@ -69,8 +79,8 @@ require("node:readline")
           codex
             ? {
                 codexHome: __dirname,
-                platformFamily: "windows",
-                platformOs: "windows",
+                platformFamily: process.platform === "win32" ? "windows" : "unix",
+                platformOs: { win32: "windows", darwin: "macos" }[process.platform] ?? "linux",
                 userAgent: "codex/0.185.0",
               }
             : {
@@ -92,22 +102,15 @@ require("node:readline")
       case "session/resume":
         return answer({
           sessionId: p.sessionId || sessionId,
-          configOptions: [
-            {
-              id: "model",
-              type: "select",
-              name: "Model",
-              category: "model",
-              currentValue: model,
-              options: [{ name: "Gemini 3 Pro Preview", value: model }],
-            },
-          ],
+          configOptions,
           models: {
             currentModelId: model,
             availableModels: [{ modelId: model, name: "Gemini 3 Pro Preview" }],
           },
           modes: { currentModeId: "default", availableModes: [{ id: "default", name: "Default" }] },
         });
+      case "session/set_config_option":
+        return answer({ configOptions });
       case "session/list":
         return answer({ sessions: [] });
       case "session/prompt":

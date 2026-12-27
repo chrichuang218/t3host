@@ -1,42 +1,15 @@
-import fs from "node:fs";
 import path from "node:path";
 import { openStateDbReadOnly } from "../../core/statedb";
 import { CageError, type Invocation, isThreadId, type Json, object, type Project } from "./contract";
+import { below, belowAnyCase, canonical, directoryPath, hostPath, localPath, physical } from "./host-path";
 
-const win = path.win32;
 const delegatedPrefix = "thread:delegated-task:";
-
-export function windowsPath(file: string) {
-  return (
-    /^[A-Za-z]:[\\/]/.test(file) &&
-    !/[\p{Cc}:]/u.test(file.slice(2)) &&
-    !file
-      .slice(3)
-      .split(/[\\/]/)
-      .some((part) => /[. ]$/.test(part))
-  );
-}
-
-export function directoryPath(file: string) {
-  const stat = fs.lstatSync(file);
-  if (!stat.isDirectory() || stat.isSymbolicLink()) throw new CageError("project");
-  return fs.realpathSync.native(file);
-}
-
-export function requireCanonical(file: string, realPath: (file: string) => string) {
-  try {
-    if (win.relative(realPath(file), file) === "") return;
-  } catch {
-    // A missing or unreadable path cannot establish a grant.
-  }
-  throw new CageError("project");
-}
 
 // T3 gives shared delegates the parent's worktree but a distinct SDK thread ID.
 // Follow only app-owned delegation edges in the pinned desktop's state snapshot.
 function delegatedOwner(state: string, cwd: string, threadId: string) {
   try {
-    const db = openStateDbReadOnly(win.join(state, "statev2.sqlite"));
+    const db = openStateDbReadOnly(hostPath(state).join(state, "statev2.sqlite"));
     try {
       db.exec("BEGIN");
       const parent = db.prepare(`
@@ -59,7 +32,8 @@ function delegatedOwner(state: string, cwd: string, threadId: string) {
         if (
           !isThreadId(row?.owner) ||
           typeof row.folder !== "string" ||
-          row.folder.toLowerCase() !== cwd.toLowerCase()
+          !localPath(row.folder) ||
+          below(physical(row.folder), cwd) !== ""
         )
           throw new CageError("project");
         id = row.owner;
@@ -77,21 +51,17 @@ function delegatedOwner(state: string, cwd: string, threadId: string) {
 // ManagedProjectFolders.folderForThread uses the ISO date, up to five words,
 // then the short thread id (full id and optional UUID prefix on collision).
 function scratchFolder(cwd: string, settings: string, threadId: string, realPath: (file: string) => string) {
-  const state = win.dirname(settings);
-  if (
-    !windowsPath(settings) ||
-    win.basename(state) !== "userdata" ||
-    win.basename(settings) !== "settings.json"
-  )
+  const { basename, dirname, join } = hostPath(settings);
+  const state = dirname(settings);
+  if (!localPath(settings) || basename(state) !== "userdata" || basename(settings) !== "settings.json")
     return false;
-  const root = win.join(win.dirname(state), "scratch");
-  const folder = win.relative(root, cwd);
-  if (folder === ".." || folder.startsWith("..\\") || win.isAbsolute(folder)) return false;
-  requireCanonical(root, realPath);
-  requireCanonical(cwd, realPath);
+  const root = join(dirname(state), "scratch");
+  if (belowAnyCase(root, cwd) === null) return false;
+  const folder = below(canonical(root, realPath), canonical(cwd, realPath));
+  if (folder === null) throw new CageError("project");
   let owner = threadId;
   if (threadId.startsWith(delegatedPrefix)) {
-    requireCanonical(state, realPath);
+    canonical(state, realPath);
     owner = delegatedOwner(state, cwd, threadId);
   }
   const id = owner.toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -123,16 +93,18 @@ export function sharedCwd(
   projects: Project[],
   realPath: (file: string) => string = directoryPath,
 ) {
-  if (!windowsPath(cwd)) throw new CageError("project");
-  const match = projects
-    .filter((p) => /^[A-Za-z]:[\\/]/.test(p.name))
-    .map((p) => ({ ...p, sub: win.relative(p.name, cwd) }))
-    .filter((p) => !win.isAbsolute(p.sub) && p.sub !== ".." && !p.sub.startsWith("..\\"))
-    .sort((a, b) => b.name.length - a.name.length)[0];
-  if (!match) throw new CageError("project");
-  requireCanonical(cwd, realPath);
-  requireCanonical(match.name, realPath);
-  return path.posix.join(match.guest, match.sub.replaceAll("\\", "/"));
+  if (!localPath(cwd)) throw new CageError("project");
+  const matches = projects
+    .filter((p) => belowAnyCase(p.name, cwd) !== null)
+    .sort((a, b) => b.name.length - a.name.length);
+  if (!matches.length) throw new CageError("project");
+  const folder = canonical(cwd, realPath);
+  for (const match of matches) {
+    // Case folding only finds candidates. Two distinct shares may differ by case.
+    const sub = below(canonical(match.name, realPath), folder);
+    if (sub !== null) return path.posix.join(match.guest, sub.replaceAll(hostPath(cwd).sep, "/"));
+  }
+  throw new CageError("project");
 }
 
 const switches = new Set([
@@ -181,7 +153,7 @@ function settingsArg(raw: string) {
   } catch {
     throw new CageError("settings");
   }
-  // Keep model options. Never let Windows settings supply auth, proxy variables,
+  // Keep model options. Never let host settings supply auth, proxy variables,
   // shell hooks, plugins or a path to a settings file in the guest.
   const settings: Json = {};
   // The SDK may opt out of hooks but must not re-enable them against the account's settings.
@@ -200,13 +172,16 @@ export function invocation(
   projects: Project[],
   settingsFile: string,
   realPath: (file: string) => string = directoryPath,
+  openingShare = false,
 ): Invocation {
   if (args.length === 1 && args[0] === "--version")
     return { mode: "version", args: ["--version"], cwd: null };
   if (args.join(" ") === "auth status --json" || args.join(" ") === "auth status")
     return { mode: "status", args: [], cwd: null };
+  const host = hostPath(settingsFile);
+  const state = host.dirname(settingsFile);
   const scratch =
-    isThreadId(threadId) && windowsPath(cwd) && scratchFolder(cwd, settingsFile, threadId, realPath);
+    isThreadId(threadId) && localPath(cwd) && scratchFolder(cwd, settingsFile, threadId, realPath);
   const out: string[] = [];
   const flags = new Map<string, string>();
   for (let i = 0; i < args.length; i++) {
@@ -225,15 +200,18 @@ export function invocation(
     flags.set(key, value);
     if (key === "--setting-sources") continue;
     if (key === "--add-dir") {
-      // T3 supplies the project and a Windows-only attachments directory.
+      // T3 supplies the project and a host-only attachments directory.
       // Neither grant should widen the VM's existing project mounts.
-      if (
-        !windowsPath(value) ||
-        (win.relative(cwd, value) !== "" &&
-          win.relative(win.join(win.dirname(settingsFile), "attachments"), value) !== "")
-      )
+      if (!localPath(value)) throw new CageError("project");
+      const dir = physical(value);
+      if (below(cwd, dir) === "") {
+        // T3 enters a physical cwd on macOS. A link can name an existing
+        // share, but must never authorize a new persistent mount.
+        if (openingShare) canonical(value, realPath);
+      } else if (below(host.join(state, "attachments"), dir) !== "") {
         throw new CageError("project");
-      if (scratch) requireCanonical(value, realPath);
+      }
+      if (scratch) canonical(dir, realPath);
       continue;
     }
     if (key === "--settings") {
@@ -263,9 +241,8 @@ export function invocation(
     out.push("--setting-sources=");
     if (!flags.has("--no-session-persistence")) out.push("--no-session-persistence");
     const title =
-      windowsPath(cwd) &&
-      win.relative(win.join(win.dirname(win.dirname(settingsFile)), "caches", "claude-title"), cwd) === "";
-    if (title) requireCanonical(cwd, realPath);
+      localPath(cwd) && belowAnyCase(host.join(host.dirname(state), "caches", "claude-title"), cwd) === "";
+    if (title) canonical(cwd, realPath);
     return { mode: "text", args: out, cwd: title ? null : sharedCwd(cwd, projects, realPath) };
   }
   if (!stream) throw new CageError("command");
@@ -286,7 +263,7 @@ export function invocation(
   )
     throw new CageError("command");
   // Only chats inherit the verified guest account's settings. Never load
-  // project or local settings from a Windows share.
+  // project or local settings from a shared folder.
   out.push("--setting-sources=user");
   if (scratch) return { mode: "chat", args: out, cwd: null, scratchThreadId: scratch, threadId };
   return { mode: "chat", args: out, cwd: sharedCwd(cwd, projects, realPath), threadId };
