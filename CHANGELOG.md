@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-29
+
 - Add an opt-in **On-demand refresh for remote & mobile limits** setting in Claude · Cage (off by default) so mobile and remote T3 Code clients can refresh Cage subscription limits synchronously during usage-only probes without periodic polling.
 - Fix Cage quota merging across 5-hour reset rollovers, sub-second timestamp jitter and readings older than 30 seconds (up to 30 minutes when reset timestamps match).
 - Support Claude · Cage on macOS (experimental) with the same features as on Windows: the launcher, sign-in and limit checks, chats with or without a project, guest image previews and on-demand sharing with `t3host claude-trust`.
@@ -33,6 +35,7 @@ First public release of T3Host, an independent community project for T3 Code des
 - Launch through the T3Host shortcut without patching T3 Code. View diagnostics, copy a redacted report or open a local web dashboard.
 - Check for updates on demand from Settings or the CLI. T3Host verifies the release package against GitHub’s SHA-256 digest before installing offline. Updating a source installation switches its shortcuts to a private copy and leaves the checkout intact.
 
-[Unreleased]: https://github.com/chrichuang218/t3host/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/chrichuang218/t3host/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/chrichuang218/t3host/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/chrichuang218/t3host/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/chrichuang218/t3host/releases/tag/v1.0.0
