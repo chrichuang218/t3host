@@ -381,9 +381,9 @@ export async function readCageStatus(op: "status" | "proxy.status", signal?: Abo
   return callCage(op, signal);
 }
 
-export async function refreshCageAccount(id: string) {
+export async function refreshCageAccount(id: string, signal?: AbortSignal, timeout = 25000) {
   if (!validId(id)) throw new CageError("no-account");
-  return callCage("claude-accounts.change", undefined, { action: "refresh", id }, 25000);
+  return callCage("claude-accounts.change", signal, { action: "refresh", id }, timeout);
 }
 
 // Cage mounts this folder next to the existing ones and answers once the guest

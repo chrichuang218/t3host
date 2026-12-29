@@ -4,7 +4,7 @@ import type { CageStatus } from "../../../../modules/claude-bridge/dashboard";
 import { useHost } from "../../lib/rpc";
 import { isStaleReading, limitsReadAt, nextLimitResetMs } from "./limits";
 
-type Action = "status" | "prepare" | "check";
+type Action = "status" | "prepare" | "check" | "setProbeRefresh";
 type Pending = { action: Action; background: boolean };
 
 // Owned by the desktop shell. Switching views or closing the dialog preserves
@@ -40,6 +40,33 @@ export function useCageStatus(active: boolean) {
       setSnapshot(next);
       setPending(null);
       setRevalidating(false);
+    },
+    [rpc],
+  );
+
+  const setProbeRefresh = useCallback(
+    async (enabled: boolean): Promise<boolean> => {
+      if (inFlight.current && !inFlight.current.background) return false;
+      const current: Pending = { action: "setProbeRefresh", background: false };
+      inFlight.current = current;
+      setPending(current);
+      setError(false);
+      let next: CageStatus | null;
+      try {
+        next = await rpc<CageStatus>("claude-cage:setProbeRefresh", {
+          enabled,
+          __confirmed: true,
+        });
+      } catch {
+        next = null;
+      }
+      if (inFlight.current !== current) return false;
+      inFlight.current = null;
+      setError(next === null);
+      if (next !== null) setSnapshot(next);
+      setPending(null);
+      setRevalidating(false);
+      return next !== null;
     },
     [rpc],
   );
@@ -119,5 +146,6 @@ export function useCageStatus(active: boolean) {
     expired,
     revalidating: revalidating || (expired && busy === "status"),
     request,
+    setProbeRefresh,
   };
 }

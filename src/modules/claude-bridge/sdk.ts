@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { CageError, type Invocation, type Json, object, type Project } from "./contract";
+import { CageError, type Invocation, type Json, object, type Project, quotaStaleMs } from "./contract";
 import { below, hostPath } from "./host-path";
 import type { CageImageCache } from "./image-cache";
 import { type QuotaReading, quotaFreshMs, sdkWindows } from "./quota";
@@ -13,7 +13,7 @@ export function sdkInput(
   hostCwd: string,
   images?: CageImageCache,
   project?: Project,
-): { input?: string; response?: string; usageId?: string } {
+): { input?: string; response?: string; initializeId?: string; usageId?: string; probeSettings?: string } {
   const m = object(JSON.parse(line));
   if (m.type === "control_request") {
     const request = object(m.request);
@@ -24,6 +24,11 @@ export function sdkInput(
       typeof m.request_id === "string"
     )
       return { input: line, usageId: m.request_id };
+    if (launch.mode === "probe" && request.subtype === "initialize" && typeof m.request_id === "string") {
+      if (request.mcpServers || (request.sdkMcpServers && Object.keys(object(request.sdkMcpServers)).length))
+        throw new CageError("protocol");
+      return { input: line, initializeId: m.request_id };
+    }
     if (request.subtype === "mcp_set_servers") {
       const errors = Object.fromEntries(
         Object.keys(object(request.servers)).map((id) => [id, "Host MCP servers are unavailable in Cage."]),
@@ -71,6 +76,13 @@ export function sdkInput(
         }),
       };
     }
+    if (
+      launch.mode === "probe" &&
+      typeof request.subtype === "string" &&
+      request.subtype !== "initialize" &&
+      request.subtype !== "get_usage"
+    )
+      return { input: line, probeSettings: request.subtype };
   }
   if (
     launch.mode === "probe" &&
@@ -104,12 +116,14 @@ export function sdkInput(
   return { input: line };
 }
 
+const RESET_TOLERANCE_MS = 2000;
+
 // Only enrich an otherwise successful subscription response. Keep model-specific
 // windows and never roll back an already higher usage or a newer reset cycle.
 function mergeUsage(body: Json, reported?: QuotaReading) {
   const now = Date.now();
   const fresh =
-    reported && reported.checkedAt <= now && now - reported.checkedAt < quotaFreshMs ? reported : undefined;
+    reported && reported.checkedAt <= now && now - reported.checkedAt < quotaStaleMs ? reported : undefined;
   const rates = object(body.rate_limits);
   const sdk = sdkWindows(rates);
   let changed = false;
@@ -120,14 +134,45 @@ function mergeUsage(body: Json, reported?: QuotaReading) {
     const saved = fresh?.[name];
     const current = sdk[name];
     let reading = current;
+    let fromSaved = false;
     if (saved && (!saved.resetsAt || Date.parse(saved.resetsAt) > now)) {
-      // Cage truncates ISO reset timestamps to whole Unix seconds.
-      const second = (v: string | null) => (v ? Math.floor(Date.parse(v) / 1000) : 0);
-      if (!current || (second(current.resetsAt) === second(saved.resetsAt) && saved.used > current.used))
+      // Cage truncates ISO reset timestamps to whole Unix seconds while the SDK
+      // may preserve sub-second precision, so tolerate small boundary jitter.
+      const savedReset = saved.resetsAt ? Date.parse(saved.resetsAt) : NaN;
+      const currReset = current?.resetsAt ? Date.parse(current.resetsAt) : NaN;
+      const currentExpired = Number.isFinite(currReset) && currReset <= now;
+      const newerCycle =
+        Number.isFinite(savedReset) &&
+        Number.isFinite(currReset) &&
+        savedReset - currReset > RESET_TOLERANCE_MS;
+      const bothNullReset = !Number.isFinite(savedReset) && !Number.isFinite(currReset);
+      const sameCycle =
+        (bothNullReset && now - reported!.checkedAt < quotaFreshMs) ||
+        (Number.isFinite(savedReset) &&
+          Number.isFinite(currReset) &&
+          Math.abs(savedReset - currReset) <= RESET_TOLERANCE_MS);
+      const addsReset = !Number.isFinite(currReset) && Number.isFinite(savedReset);
+      if (
+        !current ||
+        currentExpired ||
+        newerCycle ||
+        (sameCycle && saved.used > current.used) ||
+        (addsReset && saved.used >= current.used)
+      ) {
         reading = saved;
+        fromSaved = true;
+      }
     }
-    if (!reading || object(rates[key]).utilization === reading.used) continue;
-    rates[key] = { ...object(rates[key]), utilization: reading.used, resets_at: reading.resetsAt };
+    if (!reading) continue;
+    const existing = object(rates[key]);
+    if (!fromSaved && existing.utilization === reading.used) continue;
+    if (
+      fromSaved &&
+      existing.utilization === reading.used &&
+      (reading.resetsAt === null || existing.resets_at === reading.resetsAt)
+    )
+      continue;
+    rates[key] = { ...existing, utilization: reading.used, resets_at: reading.resetsAt };
     changed = true;
   }
   if (changed) body.rate_limits = rates;
@@ -136,7 +181,7 @@ function mergeUsage(body: Json, reported?: QuotaReading) {
 
 // Both T3 and the dashboard give get_usage four seconds. Only retry an early,
 // empty subscription response, leaving the caller's original deadline intact.
-export function usageProbe(id: string, reported?: QuotaReading) {
+export function usageProbe(id: string, reported?: QuotaReading | (() => QuotaReading | undefined)) {
   const started = performance.now();
   let retryId: string | undefined;
   return (line: string) => {
@@ -146,7 +191,8 @@ export function usageProbe(id: string, reported?: QuotaReading) {
     const body = object(reply.response);
     const available =
       reply.subtype === "success" && body.error == null && body.rate_limits_available === true;
-    const changed = available && mergeUsage(body, reported);
+    const currentReported = typeof reported === "function" ? reported() : reported;
+    const changed = available && mergeUsage(body, currentReported);
     if (retryId) reply.request_id = id;
     if (
       retryId ||

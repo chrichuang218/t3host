@@ -6,9 +6,10 @@ import path from "node:path";
 import { AUDIT_FILENAME, createAuditWriter } from "./audit";
 import { answerBlocked, blockedText, isChatLaunch } from "./blocked";
 import { CageError, type Pin } from "./contract";
-import { cageInstallation, openCageProject, readAdmission } from "./guard";
+import { cageInstallation, openCageProject, readAccounts, readAdmission, refreshCageAccount } from "./guard";
 import { physical } from "./host-path";
 import { invocation } from "./invocation";
+import { createProbeRefreshController, recordVersionProbe } from "./probe-refresh";
 import { runSession } from "./session";
 import { openFailure, prepareProject, sharePolicy } from "./share";
 
@@ -36,47 +37,67 @@ let sessionEntered = false;
 let prepared = false;
 
 async function main() {
+  const startedAt = Date.now();
   const root = __dirname;
   const pin: Pin = JSON.parse(fs.readFileSync(path.join(root, "profile.json"), "utf8"));
   const settings = path.join(physical(path.dirname(pin.settings)), path.basename(pin.settings));
   const { exe, env } = cageInstallation();
   const program = fs.readFileSync(path.join(root, "claude-guest.cjs"), "utf8");
+  const isVersion = args.length === 1 && args[0] === "--version";
+  if (isVersion) recordVersionProbe(nativeDir, startedAt);
   sessionEntered = true;
-  await runSession({
-    input: process.stdin,
-    output: process.stdout,
-    cwd,
-    imageCacheDir: path.join(nativeDir, "image-cache"),
-    signal: signal.signal,
-    inspect: async (abort) => {
-      const inspect = () => readAdmission(pin, root, abort);
-      const state = await inspect();
-      // Renewals only verify. A share the user removes mid-session stays removed.
-      if (prepared) return state;
-      prepared = true;
-      return prepareProject(state, {
-        args,
-        cwd,
-        threadId,
-        settings,
-        policy: () => sharePolicy(nativeDir, pin.settings),
-        inspect,
-        open: (repository) =>
-          openCageProject(repository, abort).catch((error) => {
-            throw openFailure(repository, error);
+  try {
+    await runSession({
+      input: process.stdin,
+      output: process.stdout,
+      cwd,
+      imageCacheDir: path.join(nativeDir, "image-cache"),
+      signal: signal.signal,
+      inspect: async (abort) => {
+        const inspect = () => readAdmission(pin, root, abort);
+        const state = await inspect();
+        // Renewals only verify. A share the user removes mid-session stays removed.
+        if (prepared) return state;
+        prepared = true;
+        return prepareProject(state, {
+          args,
+          cwd,
+          threadId,
+          settings,
+          policy: () => sharePolicy(nativeDir, pin.settings),
+          inspect,
+          open: (repository) =>
+            openCageProject(repository, abort).catch((error) => {
+              throw openFailure(repository, error);
+            }),
+          signal: abort,
+        });
+      },
+      invocation: (state) => invocation(args, cwd, threadId, state.projects, settings),
+      launch: () =>
+        spawn(exe, ["run", "--workdir", "/tmp", "/usr/bin/node", "--no-warnings", "-e", program], {
+          env,
+          windowsHide: true,
+          stdio: ["pipe", "pipe", "pipe"],
+        }),
+      onAudit: (entry) => audit.record(entry),
+      probeRefresh: isVersion
+        ? undefined
+        : createProbeRefreshController({
+            nativeDir,
+            cwd,
+            settings,
+            startedAt,
+            inspect: (abort) => readAdmission(pin, root, abort),
+            readAccounts,
+            refreshQuota: refreshCageAccount,
+            onAudit: (entry) => audit.record(entry),
           }),
-        signal: abort,
-      });
-    },
-    invocation: (state) => invocation(args, cwd, threadId, state.projects, settings),
-    launch: () =>
-      spawn(exe, ["run", "--workdir", "/tmp", "/usr/bin/node", "--no-warnings", "-e", program], {
-        env,
-        windowsHide: true,
-        stdio: ["pipe", "pipe", "pipe"],
-      }),
-    onAudit: (entry) => audit.record(entry),
-  });
+    });
+  } finally {
+    // Re-stamp on completion so a slow --version still protects the follow-up health probe.
+    if (isVersion) recordVersionProbe(nativeDir, Date.now());
+  }
 }
 
 main()

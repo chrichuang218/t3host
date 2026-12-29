@@ -35,6 +35,14 @@ import {
   refreshCageAccount,
 } from "./guard";
 import { installBridge, launcherPlan, providerSettings, verifyLauncher } from "./install";
+import {
+  acquireQuotaLock,
+  type ProbeQuotaPolicy,
+  type QuotaLock,
+  readProbeQuotaPolicy,
+  recordQuotaAttempt,
+  setProbeQuotaEnabled,
+} from "./probe-refresh";
 import { accountRow, quotaFreshMs } from "./quota";
 
 export interface CageStatus {
@@ -51,6 +59,7 @@ export interface CageStatus {
   quotaCheckedAt?: number;
   safety?: CageSafety;
   audit?: AuditEntry[];
+  probeQuota?: ProbeQuotaPolicy;
 }
 
 interface SnapshotMeta {
@@ -145,8 +154,9 @@ function inspectSetupInternal(
     return { status: { ...result, issue: issue(error) } };
   }
   const targetId = accountRow(registry, account)?.id;
+  const probeQuota = readProbeQuotaPolicy(path.join(dataDir, "claude-native"));
   return {
-    status: { ...result, stage: "check" },
+    status: { ...result, stage: "check", probeQuota },
     revision,
     targetId: validId(targetId) ? targetId : undefined,
     reported: reportedQuota(registry, account, result.checkedAt),
@@ -229,22 +239,61 @@ export function createCageModule(deps: CageModuleDeps = {}): BackendModule {
     if (!force && prior?.session && prior.weekly && now - prior.checkedAt < quotaFreshMs) return "recent";
 
     const result = (async () => {
-      // A completed command may have returned only cached data. Re-read the
-      // bound roster and live gate before asking T3 to consume the sample.
-      await refreshQuota(id);
-      const after = await readSnapshot(dataDir);
-      const current = diagnosisKey(after.status, after.revision, Date.now());
-      const next = after.reported;
-      if (
-        !current ||
-        !sameKey(key, current) ||
-        after.targetId !== id ||
-        !next ||
-        next.checkedAt < Math.floor(now / 1000) * 1000 ||
-        (prior && next.checkedAt <= prior.checkedAt)
-      )
-        return "failed";
-      return next.session && next.weekly ? "updated" : "partial";
+      const nativeDir = path.join(dataDir, "claude-native");
+      let waitedForLock = false;
+      let lock: QuotaLock | null = acquireQuotaLock(nativeDir, now);
+      if (!lock) {
+        waitedForLock = true;
+        // Another process (such as a usage-only launcher probe) is refreshing.
+        // Wait briefly for it to finish, then re-verify admission before proceeding.
+        const deadline = Date.now() + 10_000;
+        while (!lock && Date.now() < deadline) {
+          await new Promise((r) => setTimeout(r, 250));
+          lock = acquireQuotaLock(nativeDir);
+        }
+        if (!lock) return "failed";
+      }
+      try {
+        if (waitedForLock) {
+          const waited = await readSnapshot(dataDir);
+          const waitedNow = Date.now();
+          const waitedKey = diagnosisKey(waited.status, waited.revision, waitedNow);
+          // Re-verify live admission and account binding before issuing any Cage refresh.
+          if (!waitedKey || !sameKey(key, waitedKey) || waited.targetId !== id) {
+            return "failed";
+          }
+          const waitedNext = waited.reported;
+          if (
+            !force &&
+            waitedNext?.session &&
+            waitedNext.weekly &&
+            waitedNow - waitedNext.checkedAt < quotaFreshMs
+          ) {
+            return prior && waitedNext.checkedAt > prior.checkedAt ? "updated" : "recent";
+          }
+        }
+        // Record attempt time before calling Cage so a subsequent native replay click
+        // (even after a failed refresh) stays within the launcher's probe cooldown.
+        recordQuotaAttempt(nativeDir, { countTowardsCap: false });
+        // A completed command may have returned only cached data. Re-read the
+        // bound roster and live gate before asking T3 to consume the sample.
+        await refreshQuota(id);
+        const after = await readSnapshot(dataDir);
+        const current = diagnosisKey(after.status, after.revision, Date.now());
+        const next = after.reported;
+        if (
+          !current ||
+          !sameKey(key, current) ||
+          after.targetId !== id ||
+          !next ||
+          next.checkedAt < Math.floor(now / 1000) * 1000 ||
+          (prior && next.checkedAt <= prior.checkedAt)
+        )
+          return "failed";
+        return next.session && next.weekly ? "updated" : "partial";
+      } finally {
+        lock.release();
+      }
     })();
     refreshing = { id, revision: key.revision, result };
     try {
@@ -266,6 +315,55 @@ export function createCageModule(deps: CageModuleDeps = {}): BackendModule {
     clearDiagnosis(dataDir);
   };
 
+  async function buildStatus(account: unknown, dataDir: string): Promise<CageStatus> {
+    const seenGen = generation;
+    const { status, revision, reported } = await readSnapshot(
+      dataDir,
+      account == null ? undefined : numberParam(account),
+    );
+    if (seenGen !== generation) return status;
+    const now = Date.now();
+    const key = diagnosisKey(status, revision, now);
+    // A lapse or change while a check runs means its result cannot be trusted.
+    if (key ? pending && !sameKey(key, pending) : checking > 0) {
+      invalidate(dataDir);
+      return status;
+    }
+    // A transient lapse (a failed or slow Cage read, a late renewal, a network
+    // blip) only hides the result. The same account, launcher and gate run bring
+    // it back; a different one revokes it below.
+    if (!key) return status;
+    if (!restored) {
+      restored = true;
+      const entry = restoreDiagnosis(dataDir, now);
+      if (entry) cached = { ...entry, gen: generation };
+      else clearDiagnosis(dataDir);
+    }
+    if (!cached) return status;
+    // The gate renews independently. Only its live lease authorizes this
+    // snapshot. Reading status must never extend the diagnosis TTL.
+    if (!sameKey(cached, key) || !freshDiagnosis(cached.checkedAt, now)) {
+      invalidate(dataDir);
+      return status;
+    }
+    // Keep sign-in verification separate from the time of the quota sample.
+    if (
+      cached.diagnosis.login &&
+      reported &&
+      reported.checkedAt > cached.checkedAt &&
+      reported.session &&
+      reported.weekly
+    ) {
+      return {
+        ...status,
+        diagnosis: { login: true, issue: null, session: reported.session, weekly: reported.weekly },
+        diagnosisCheckedAt: cached.checkedAt,
+        quotaCheckedAt: reported.checkedAt,
+      };
+    }
+    return { ...status, diagnosis: cached.diagnosis, diagnosisCheckedAt: cached.checkedAt };
+  }
+
   return {
     id: "claude-cage",
     methods: {
@@ -280,55 +378,17 @@ export function createCageModule(deps: CageModuleDeps = {}): BackendModule {
           }
         },
       },
-      status: {
-        handler: async ({ account }, { dataDir }) => {
-          const seenGen = generation;
-          const { status, revision, reported } = await readSnapshot(
-            dataDir,
-            account == null ? undefined : numberParam(account),
-          );
-          if (seenGen !== generation) return status;
-          const now = Date.now();
-          const key = diagnosisKey(status, revision, now);
-          // A lapse or change while a check runs means its result cannot be trusted.
-          if (key ? pending && !sameKey(key, pending) : checking > 0) {
-            invalidate(dataDir);
-            return status;
-          }
-          // A transient lapse (a failed or slow Cage read, a late renewal, a network
-          // blip) only hides the result. The same account, launcher and gate run bring
-          // it back; a different one revokes it below.
-          if (!key) return status;
-          if (!restored) {
-            restored = true;
-            const entry = restoreDiagnosis(dataDir, now);
-            if (entry) cached = { ...entry, gen: generation };
-            else clearDiagnosis(dataDir);
-          }
-          if (!cached) return status;
-          // The gate renews independently. Only its live lease authorizes this
-          // snapshot. Reading status must never extend the diagnosis TTL.
-          if (!sameKey(cached, key) || !freshDiagnosis(cached.checkedAt, now)) {
-            invalidate(dataDir);
-            return status;
-          }
-          // Keep sign-in verification separate from the time of the quota sample.
-          if (
-            cached.diagnosis.login &&
-            reported &&
-            reported.checkedAt > cached.checkedAt &&
-            reported.session &&
-            reported.weekly
-          ) {
-            return {
-              ...status,
-              diagnosis: { login: true, issue: null, session: reported.session, weekly: reported.weekly },
-              diagnosisCheckedAt: cached.checkedAt,
-              quotaCheckedAt: reported.checkedAt,
-            };
-          }
-          return { ...status, diagnosis: cached.diagnosis, diagnosisCheckedAt: cached.checkedAt };
+      setProbeRefresh: {
+        dangerous: true,
+        async handler({ enabled }, { dataDir }) {
+          if (typeof enabled !== "boolean") throw new CageError("settings");
+          const probeQuota = setProbeQuotaEnabled(path.join(dataDir, "claude-native"), enabled);
+          const status = await buildStatus(undefined, dataDir);
+          return { ...status, probeQuota };
         },
+      },
+      status: {
+        handler: async ({ account }, { dataDir }) => buildStatus(account, dataDir),
       },
       prepare: {
         dangerous: true,

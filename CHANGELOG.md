@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Add an opt-in **On-demand refresh for remote & mobile limits** setting in Claude · Cage (off by default) so mobile and remote T3 Code clients can refresh Cage subscription limits synchronously during usage-only probes without periodic polling.
+- Fix Cage quota merging across 5-hour reset rollovers, sub-second timestamp jitter and readings older than 30 seconds (up to 30 minutes when reset timestamps match).
 - Support Claude · Cage on macOS (experimental) with the same features as on Windows: the launcher, sign-in and limit checks, chats with or without a project, guest image previews and on-demand sharing with `t3host claude-trust`.
 - Fix update checks and installs on macOS when T3Host is opened from Finder. They now find GitHub CLI and npm installed with Homebrew.
 - Fix the macOS shortcut doing nothing after Homebrew upgrades Node.js, and explain it when Node.js is missing. Run `t3host setup` once to apply this to an existing shortcut.

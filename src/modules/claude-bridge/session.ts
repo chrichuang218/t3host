@@ -11,13 +11,26 @@ import {
   type Invocation,
   type Issue,
   leaseLimit,
+  object,
   type Project,
 } from "./contract";
 import { sharedRoot } from "./guard";
 import { hostPath, physical } from "./host-path";
 import { CageImageCache } from "./image-cache";
 import { lines, write } from "./io";
+import type { QuotaReading } from "./quota";
 import { sdkInput, sdkOutput, usageProbe } from "./sdk";
+
+export interface ProbeRefreshHook {
+  /** Called right after first admission passes and invocation mode is resolved. */
+  onAdmitted?: (admission: Admission, invocation: Invocation, signal: AbortSignal) => void;
+  /** Called before forwarding the guest's `initialize` control_response to T3. */
+  beforeInitializeReply?: (signal: AbortSignal) => Promise<QuotaReading | undefined>;
+  /** Called if a probe receives a non-usage control_request (such as get_settings). */
+  onUnexpectedControlRequest?: (subtype: string) => void;
+  /** Releases locks and aborts any in-flight refresh on teardown. */
+  dispose?: () => void;
+}
 
 interface Session {
   cwd: string;
@@ -29,6 +42,7 @@ interface Session {
   invocation: (admission: Admission) => Invocation;
   launch: () => ChildProcessWithoutNullStreams;
   onAudit?: (entry: AuditEntry) => void;
+  probeRefresh?: ProbeRefreshHook;
 }
 
 function issueOf(e: unknown) {
@@ -118,13 +132,23 @@ export async function runSession(session: Session) {
     wall = Date.now() + remaining;
     return remaining;
   }
+  let currentReported = first.reported;
+  let initializeId: string | undefined;
   let initial: number;
   let guest: ChildProcessWithoutNullStreams;
   try {
     signal.throwIfAborted();
     initial = renew(first);
+    try {
+      session.probeRefresh?.onAdmitted?.(first, invocation, signal);
+    } catch {
+      // Optional probe refresh must never disrupt the underlying probe session.
+    }
     guest = session.launch();
   } catch (error) {
+    try {
+      session.probeRefresh?.dispose?.();
+    } catch {}
     emitAudit(
       "blocked",
       session.signal.aborted && !(error instanceof CageError) ? "disconnected" : issueOf(error),
@@ -158,6 +182,7 @@ export async function runSession(session: Session) {
   guest.stderr.on("data", (data) => {
     stderr = (stderr + data.toString()).slice(-1024);
   });
+  const guestClosed = new AbortController();
   let spawned = guest.pid !== undefined;
   let spawnFailed = false;
   const exited = new Promise<number | null>((resolve) => {
@@ -165,6 +190,7 @@ export async function runSession(session: Session) {
     const finish = (code: number | null) => {
       if (settled) return;
       settled = true;
+      guestClosed.abort();
       resolve(code);
     };
     guest.once("spawn", () => {
@@ -214,7 +240,15 @@ export async function runSession(session: Session) {
       for await (const line of lines(session.input)) {
         if (!authorized()) throw new CageError("unsafe");
         const msg = sdkInput(line, invocation, session.cwd, images, project);
-        if (msg.usageId) usage = usageProbe(msg.usageId, first.reported);
+        if (msg.initializeId) initializeId = msg.initializeId;
+        if (msg.usageId) usage = usageProbe(msg.usageId, () => currentReported);
+        if (msg.probeSettings) {
+          try {
+            session.probeRefresh?.onUnexpectedControlRequest?.(msg.probeSettings);
+          } catch {
+            // Never disrupt probe framing on tripwire error.
+          }
+        }
         if (msg.response) await write(session.output, msg.response + "\n");
         if (msg.input) await sendChunk(Buffer.from(msg.input + "\n"));
       }
@@ -256,6 +290,30 @@ export async function runSession(session: Session) {
       }
       if (!ready && invocation.mode !== "status") throw new CageError("protocol");
       received = true;
+      if (initializeId && session.probeRefresh?.beforeInitializeReply) {
+        let isInitReply = false;
+        try {
+          const frame = object(JSON.parse(line));
+          const reply = object(frame.response);
+          isInitReply = frame.type === "control_response" && reply.request_id === initializeId;
+        } catch {
+          // Non-JSON or unrelated line; pass through unchanged.
+        }
+        if (isInitReply) {
+          initializeId = undefined;
+          let refreshed: QuotaReading | undefined;
+          try {
+            refreshed = await session.probeRefresh.beforeInitializeReply(
+              AbortSignal.any([signal, guestClosed.signal]),
+            );
+          } catch {
+            refreshed = undefined;
+          }
+          if (refreshed) currentReported = refreshed;
+          if (!authorized())
+            throw new CageError(issue ?? (session.signal.aborted ? "disconnected" : "unsafe"));
+        }
+      }
       const result = usage?.(line);
       if (result?.retry) {
         await delay(300, undefined, { signal });
@@ -313,6 +371,9 @@ export async function runSession(session: Session) {
     // Always revoke authorization and wait for the VM process to close before emitting terminal audit.
     clearTimeout(startup);
     abort.abort();
+    try {
+      session.probeRefresh?.dispose?.();
+    } catch {}
     await exited;
     clearTimeout(cleanup);
     await images?.trim();

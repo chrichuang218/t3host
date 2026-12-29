@@ -45,6 +45,7 @@ describe.skipIf(!chromeExe)(`fake T3 E2E (${chromeExe ?? "no Chrome found: skipp
     account: "01",
     projects: 4,
     stage: "launcher",
+    probeQuota: { enabled: false, autoDisabled: false },
   };
   const controller = new AbortController();
   let bridgeDone: Promise<unknown>;
@@ -379,6 +380,13 @@ describe.skipIf(!chromeExe)(`fake T3 E2E (${chromeExe ?? "no Chrome found: skipp
             handler: async ({ force }) => {
               quotaRequests.push(force === true);
               return quotaReply ?? "updated";
+            },
+          },
+          setProbeRefresh: {
+            dangerous: true,
+            handler: async ({ enabled }) => {
+              cage.probeQuota = { enabled: enabled === true, autoDisabled: false };
+              return cage;
             },
           },
           status: {
@@ -1457,6 +1465,25 @@ describe.skipIf(!chromeExe)(`fake T3 E2E (${chromeExe ?? "no Chrome found: skipp
         "limits",
       );
       expect(cageChecks).toBe(2);
+      // Opt-in remote/mobile probe refresh switch: enabling requires a trusted dialog confirm; disabling acts at once.
+      const probeSwitch = async () =>
+        (await shadowNodes()).find((n) => attr(n, "data-slot") === "cage-probe-refresh-switch");
+      expect(attr((await probeSwitch()) as DomNode, "aria-checked")).toBe("false");
+      await click("cage-probe-refresh-switch");
+      await clickShadow("data-slot", "confirm");
+      expect(cage.probeQuota?.enabled).toBe(false);
+      await click("confirm");
+      await waitFor(
+        async () => attr((await probeSwitch()) as DomNode, "aria-checked") === "true",
+        "probe refresh enabled",
+      );
+      expect(cage.probeQuota?.enabled).toBe(true);
+      await click("cage-probe-refresh-switch");
+      await waitFor(
+        async () => attr((await probeSwitch()) as DomNode, "aria-checked") === "false",
+        "probe refresh disabled",
+      );
+      expect(cage.probeQuota?.enabled).toBe(false);
       await capture("verified");
       // Hold the local RPC so a fast machine cannot hide a loading state on return.
       for (const reopen of [false, true]) {

@@ -27,6 +27,7 @@ import { Badge, type BadgeTone } from "../../ui/badge";
 import { Button } from "../../ui/button";
 import { Card, Skeleton } from "../../ui/card";
 import { Disclosure } from "../../ui/disclosure";
+import { Switch } from "../../ui/switch";
 import { ConfirmDialog } from "../shared/ConfirmDialog";
 import { useToast } from "../shared/toast";
 import { auditModeLabel, auditOutcomeLabel, guidance, issueLabel, safetyCheckCopy } from "./copy";
@@ -498,8 +499,11 @@ export function CageView({
   expired,
   revalidating,
   request,
+  setProbeRefresh,
 }: ReturnType<typeof useCageStatus>) {
+  const toast = useToast();
   const [confirm, setConfirm] = useState(false);
+  const [confirmProbeRefresh, setConfirmProbeRefresh] = useState(false);
   if (!state)
     return error ? (
       <Card className="flex flex-wrap items-center gap-3 p-4 text-sm">
@@ -668,6 +672,54 @@ export function CageView({
                   {t("客机没有返回限额窗口。", "The guest returned no limit windows.")}
                 </p>
               )
+            ) : null}
+            {state.probeQuota ? (
+              <div
+                className="flex min-w-0 items-start justify-between gap-3 border-t border-border/60 pt-3"
+                data-slot="cage-probe-refresh"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs font-medium text-foreground">
+                    <span>
+                      {t("远程 / 手机端用量按需刷新", "On-demand refresh for remote & mobile limits")}
+                    </span>
+                    {state.probeQuota.autoDisabled ? (
+                      <Badge tone="warning">{t("已自动停用", "Auto-disabled")}</Badge>
+                    ) : null}
+                  </div>
+                  <p className="mt-0.5 text-2xs text-muted-foreground leading-relaxed">
+                    {state.probeQuota.autoDisabled
+                      ? t(
+                          "检测到探针行为变更已自动停用。确认 T3 版本兼容后可重新开启。",
+                          "Auto-disabled after an unexpected settings probe. Re-enable once T3 compatibility is verified.",
+                        )
+                      : t(
+                          "仅在收到 T3 限额探针时同步拉取 Cage 额度（60 秒冷却、每小时上限 20 次），跳过定时健康检查。如手机添加了 T3 用量小组件，App 在前台时每 5 分钟也可能触发。",
+                          "Refreshes Cage limits only on T3 usage-only probes (60s cooldown, 20/hr cap), skipping periodic health checks. Mobile usage widgets may still trigger every 5 minutes while T3 is in the foreground.",
+                        )}
+                  </p>
+                </div>
+                <Switch
+                  data-slot="cage-probe-refresh-switch"
+                  aria-label={t("远程 / 手机端用量按需刷新", "On-demand refresh for remote & mobile limits")}
+                  checked={state.probeQuota.enabled && !state.probeQuota.autoDisabled}
+                  disabled={!!busy}
+                  onCheckedChange={(checked) => {
+                    if (checked) {
+                      setConfirmProbeRefresh(true);
+                      return;
+                    }
+                    void setProbeRefresh(false).then((ok) => {
+                      if (!ok) {
+                        toast.show(
+                          t("保存设置失败，请重试。", "Could not save this setting. Try again."),
+                          "error",
+                        );
+                      }
+                    });
+                  }}
+                />
+              </div>
             ) : null}
           </div>
         ) : (
@@ -842,6 +894,20 @@ export function CageView({
         )}
         confirmLabel={t("生成启动器", "Create launcher")}
         onConfirm={() => request("prepare", account)}
+      />
+      <ConfirmDialog
+        open={confirmProbeRefresh}
+        onOpenChange={setConfirmProbeRefresh}
+        title={t("开启远程 / 手机端用量按需刷新？", "Enable on-demand refresh for remote & mobile limits?")}
+        description={t(
+          "开启后，T3 收到仅限额探针时将在初始化窗口内同步刷新 Cage 额度（跳过定时健康检查，附带 60 秒冷却、每小时上限 20 次与异常自动停用保护）。注意：若手机添加了 T3 用量小组件，App 在前台时每 5 分钟也可能触发。",
+          "When enabled, T3 usage-only probes refresh Cage limits synchronously during initialize (skipping periodic health checks, with a 60s cooldown, 20/hr cap and auto-disable tripwire). Note: if you install the T3 mobile usage widget, foreground widget updates may also trigger every 5 minutes.",
+        )}
+        confirmLabel={t("开启", "Enable")}
+        onConfirm={async () => {
+          const ok = await setProbeRefresh(true);
+          if (!ok) throw new Error(t("保存设置失败，请重试。", "Could not save this setting. Try again."));
+        }}
       />
     </div>
   );

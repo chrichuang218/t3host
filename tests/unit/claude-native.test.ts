@@ -8,7 +8,7 @@ import { DatabaseSync } from "node:sqlite";
 import { PassThrough } from "node:stream";
 import { describe, expect, it, vi } from "vitest";
 import * as stateDb from "../../src/core/statedb";
-import type { AuditEntry } from "../../src/modules/claude-bridge/contract";
+import { type AuditEntry, quotaStaleMs } from "../../src/modules/claude-bridge/contract";
 import { checkGuest } from "../../src/modules/claude-bridge/diagnostic";
 import { checkProviders, eligibleAccounts, inspectCage } from "../../src/modules/claude-bridge/guard";
 import { matchesAccount, scratchDirectory } from "../../src/modules/claude-bridge/guest-process";
@@ -617,13 +617,25 @@ describe("Claude SDK and shared workspaces", () => {
     expect(requests).toEqual(["initialize", "get_usage", "get_usage"]);
   });
 
-  it("merges fresh Cage quota into the matching SDK reply without overwriting newer windows", () => {
-    const reset = (seconds: number) =>
-      new Date((Math.floor(Date.now() / 1000) + seconds) * 1000).toISOString();
+  it("merges Cage quota across reset rollovers, sub-second jitter and the 30-minute window without overwriting newer SDK cycles", () => {
+    const baseSec = Math.floor(Date.now() / 1000);
+    const reset = (seconds: number) => new Date((baseSec + seconds) * 1000).toISOString();
     const session = { used: 70, resetsAt: reset(600) };
     const weekly = { used: 22, resetsAt: reset(6000) };
-    const enrich = (rate_limits: object, age = 0) => {
-      const run = usageProbe("one", { checkedAt: Date.now() - age, session, weekly });
+    const enrich = (
+      rate_limits: object,
+      age = 0,
+      override?: {
+        session?: { used: number; resetsAt: string | null };
+        weekly?: { used: number; resetsAt: string | null };
+      },
+    ) => {
+      const reading = {
+        checkedAt: Date.now() - age,
+        session: override?.session ?? session,
+        weekly: override?.weekly ?? weekly,
+      };
+      const run = usageProbe("one", () => reading);
       const result = run(
         JSON.stringify({
           type: "control_response",
@@ -646,7 +658,53 @@ describe("Claude SDK and shared workspaces", () => {
       seven_day: { utilization: 26 },
       extra_usage: { is_enabled: true },
     });
-    expect(enrich(rates, 30001)).toEqual(rates);
+    // A 31-second-old Cage reading is still within quotaStaleMs and must not regress to 65%.
+    expect(enrich(rates, 31_000)).toMatchObject({ five_hour: { utilization: 70 } });
+    // Sub-second rounding across a whole-second boundary (126 ms apart) still merges as same cycle.
+    const crossSec = {
+      ...rates,
+      five_hour: {
+        utilization: 65,
+        resets_at: new Date((baseSec + 599) * 1000 + 874).toISOString(),
+      },
+    };
+    expect(enrich(crossSec)).toMatchObject({ five_hour: { utilization: 70 } });
+    // A rolled-over 5-hour window (old 95% -> new 3% with a later resets_at) accepts the new cycle.
+    expect(
+      enrich(
+        {
+          ...rates,
+          five_hour: { utilization: 95, resets_at: reset(600) },
+        },
+        0,
+        { session: { used: 3, resetsAt: reset(18_600) } },
+      ),
+    ).toMatchObject({ five_hour: { utilization: 3, resets_at: reset(18_600) } });
+    // An expired SDK window is replaced by an unexpired Cage reading even if utilization is lower.
+    expect(
+      enrich(
+        {
+          ...rates,
+          five_hour: { utilization: 95, resets_at: reset(-60) },
+        },
+        0,
+        { session: { used: 3, resetsAt: reset(18_000) } },
+      ),
+    ).toMatchObject({ five_hour: { utilization: 3, resets_at: reset(18_000) } });
+    // When both windows have no resets_at, keep the 30-second window so an early reset to 0% is not overwritten.
+    expect(
+      enrich({ five_hour: { utilization: 0, resets_at: null } }, 31_000, {
+        session: { used: 95, resetsAt: null },
+      }).five_hour.utilization,
+    ).toBe(0);
+    expect(
+      enrich({ five_hour: { utilization: 0, resets_at: null } }, 5_000, {
+        session: { used: 95, resetsAt: null },
+      }).five_hour.utilization,
+    ).toBe(95);
+    // Once past quotaStaleMs (30 min), Cage reading is ignored.
+    expect(enrich(rates, quotaStaleMs + 1)).toEqual(rates);
+    // A newer SDK reset cycle is never rolled back to an older Cage reading.
     expect(
       enrich({ ...rates, five_hour: { utilization: 1, resets_at: reset(18000) } }).five_hour.utilization,
     ).toBe(1);
@@ -658,7 +716,7 @@ describe("Claude SDK and shared workspaces", () => {
             { kind: "weekly_all", percent: 33 },
           ],
         },
-        31000,
+        quotaStaleMs + 1,
       ),
     ).toMatchObject({ five_hour: { utilization: 13 }, seven_day: { utilization: 33 } });
   });
